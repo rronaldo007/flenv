@@ -22,7 +22,7 @@ void main() {
     jdkRoot = p.join(sandbox.path, 'jvm');
     final majors = <String, int>{};
     for (final (name, major) in [('jdk11', 11), ('jdk17', 17), ('jdk21', 21)]) {
-      Directory(p.join(jdkRoot, name, 'bin')).createSync(recursive: true);
+      File(p.join(jdkRoot, name, 'bin', 'javac')).createSync(recursive: true);
       majors[p.join(jdkRoot, name)] = major;
     }
     host = Host(
@@ -74,10 +74,10 @@ void main() {
       wrapper.writeAsStringSync(
         wrapper.readAsStringSync().replaceAll(
           'gradle-7.0.2-all.zip',
-          'gradle-8.4-all.zip',
+          'gradle-10.0-all.zip',
         ),
       );
-      expect(wrapper.readAsStringSync(), contains('gradle-8.4-all.zip'));
+      expect(wrapper.readAsStringSync(), contains('gradle-10.0-all.zip'));
       expect(
         run,
         throwsA(
@@ -126,8 +126,9 @@ void main() {
       expect(envFile().readAsStringSync(), 'flutter: 3.7.12\njava: 11\n');
       expect(result.written, [
         'flutter 3.7.12: from .fvmrc',
-        'java 11: Gradle 7.0.2 runs on Java 16 at most, '
-            'Android Gradle Plugin 7.0.1 needs Java 11 or newer',
+        'java 11: Gradle 7.0.2 runs on Java 8 to 16, '
+            'Android Gradle Plugin 7.0.1 needs Java 11 or newer; '
+            'lowest LTS that fits',
       ]);
       expect(result.link.jdk, p.join(jdkRoot, 'jdk11'));
       expect(result.changed, [
@@ -169,18 +170,73 @@ void main() {
     expect(result.written, ['flutter 3.10.6: given', 'java 17: given']);
   });
 
+  group('a channel in .fvmrc', () {
+    void channel(String name) =>
+        File(p.join(project, '.fvmrc'))
+            .writeAsStringSync('{\n  "flutter": "$name"\n}');
+
+    test('refuses a channel that fvm has not installed', () {
+      channel('stable');
+      expect(
+        () => run(java: 11),
+        throwsA(
+          isA<CreateException>().having(
+            (e) => e.message,
+            'message',
+            contains('fvm install stable'),
+          ),
+        ),
+      );
+      expect(envFile().existsSync(), isFalse);
+    });
+
+    test('writes the real version of stable and recommends pinning it', () {
+      channel('stable');
+      File(
+          p.join(
+            host.fvmVersionsDir,
+            'stable',
+            'bin',
+            'cache',
+            'flutter.version.json',
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"frameworkVersion": "3.50.0"}');
+
+      final result = run(java: 11);
+
+      expect(envFile().readAsStringSync(), 'flutter: 3.50.0\njava: 11\n');
+      expect(
+        result.written!.first,
+        'flutter 3.50.0: from .fvmrc ("stable" today)',
+      );
+      expect(result.warnings, contains(contains('fvm use 3.50.0')));
+    });
+  });
+
   group('javaForProject', () {
     Finding<int> pick(String gradle, String agp) =>
         javaForProject(gradle: Version.parse(gradle), agp: Version.parse(agp));
 
-    test('is unknown outside the table', () {
-      expect(pick('8.4.0', '7.0.1'), isA<Unknown<int>>());
-      expect(pick('7.0.2', '8.1.0'), isA<Unknown<int>>());
+    test('is unknown outside the sourced table', () {
+      expect(pick('10.0.0', '9.1.1'), isA<Unknown<int>>());
+      expect(pick('6.9.0', '7.0.1'), isA<Unknown<int>>());
+      expect(pick('9.3.1', '10.0.0'), isA<Unknown<int>>());
     });
 
-    test('picks the highest LTS inside the window', () {
+    test('is unknown when Gradle and the plugin share no LTS', () {
+      final none = pick('7.0.2', '8.1.0');
+      expect(none, isA<Unknown<int>>());
+      expect((none as Unknown<int>).reason, contains('no LTS'));
+    });
+
+    test('picks the lowest LTS inside the window', () {
       expect((pick('7.0.2', '7.0.1') as Known<int>).value, 11);
-      expect((pick('7.5.0', '7.2.0') as Known<int>).value, 17);
+      expect((pick('7.5.0', '7.2.0') as Known<int>).value, 11);
+      expect((pick('8.4.0', '7.0.1') as Known<int>).value, 11);
+      expect((pick('9.3.1', '9.1.1') as Known<int>).value, 17);
+      expect((pick('9.5.0', '9.3.1') as Known<int>).value, 17);
     });
   });
 }

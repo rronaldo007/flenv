@@ -58,7 +58,7 @@ flenv create
 
 ```
 flutter 3.7.12: from .fvmrc
-java 11: Gradle 7.0.2 runs on Java 16 at most, Android Gradle Plugin 7.0.1 needs Java 11 or newer
+java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer; lowest LTS that fits
 java 11: .flenv/java -> /usr/lib/jvm/java-11-openjdk-amd64
 changed: flutter-env.yaml, .flenv/java, android/gradle.properties, .gitignore, .flenv/bin/activate
 commit: flutter-env.yaml, android/gradle.properties, .gitignore
@@ -68,7 +68,7 @@ activate: source .flenv/bin/activate
 Line by line:
 
 1. the Flutter version, read from `.fvmrc`;
-2. the Java version, and why: the highest LTS that the project's Gradle and Android Gradle
+2. the Java version, and why: the lowest LTS that the project's Gradle and Android Gradle
    Plugin both accept;
 3. the JDK found on this machine for that version;
 4. every file it wrote;
@@ -83,6 +83,20 @@ git commit -m "Pin the toolchain with flenv"
 ```
 
 Running `flenv create` again changes nothing and says `already set up, nothing changed`.
+
+It may also print `recommendation:` lines: problems your next build would hit, each with the
+file to change. They are measured against the Flutter version the project declares, never your
+global one. For Gradle, the Android Gradle Plugin and Kotlin, flenv reads the minimum versions
+in that Flutter SDK itself (`DependencyVersionChecker.kt`), so a Flutter 3.7 project is never
+told to upgrade to something only Flutter 3.50 needs:
+
+```
+recommendation: Flutter 3.50.0 will soon drop Gradle 9.3.1: upgrade it to 9.5.0 or newer in android/gradle/wrapper/gradle-wrapper.properties
+```
+
+It also checks that the Dart shipped with the declared Flutter satisfies `environment.sdk` in
+`pubspec.yaml`, and that `flutter-env.yaml` does not give Java an older version than the one
+the app compiles to.
 
 ## 3. Activate it (in each new terminal)
 
@@ -194,19 +208,55 @@ my_flutter_app/
 To remove flenv from a project, delete the `.flenv/` folder, `flutter-env.yaml` and the
 `org.gradle.java.home` line of `android/gradle.properties`.
 
+## When flenv asks you something
+
+In a terminal, `flenv create` asks instead of failing:
+
+- when it cannot deduce the Java version (a Gradle or plugin version it does not know, a
+  version catalog), it proposes the version the project compiles to:
+
+  ```
+  Java version to use [17]:
+  ```
+
+  Press Enter to accept, or type another major version.
+- when the JDK is missing, it shows the exact command and runs it only if you answer yes
+  (the default is no):
+
+  ```
+  flenv: only a Java 17 runtime is installed (/usr/lib/jvm/java-17-openjdk-amd64), without a compiler; install the JDK: sudo apt install openjdk-17-jdk
+  Run "sudo apt install openjdk-17-jdk" now? [y/N]
+  ```
+
+  Then it checks that the JDK really has its compiler before going on.
+
+Nothing is written to the project until the JDK is there. Without a terminal (CI, scripts),
+nothing is asked: flenv stops with the message, and you pass `--java` or install the JDK
+yourself.
+
 ## When flenv stops or warns
 
 | Message                                              | What to do                                    |
 |------------------------------------------------------|-----------------------------------------------|
 | `cannot tell the Flutter version`                    | `fvm use <version>`, or `flenv create --flutter 3.7.12` |
 | `cannot choose a Java version`                       | `flenv create --java 17`                      |
-| `no Java 11 found`                                   | `sudo apt install openjdk-11-jdk`             |
+| `no Java 11 JDK found`                               | `sudo apt install openjdk-11-jdk`             |
+| `only a Java 17 runtime is installed`                | `sudo apt install openjdk-17-jdk` (a runtime has no compiler) |
 | `Flutter 3.7.12 is not installed`                    | `fvm install 3.7.12`                          |
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
 
-flenv never downloads anything and never guesses: when it is not sure, it stops and tells
-you what to run. How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
+flenv never downloads anything by itself and never guesses: when it is not sure, it asks or
+stops, and a JDK is installed only through the `apt` command it shows you, after your yes.
+How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
+
+## Security
+
+flenv treats a freshly cloned project as untrusted: it refuses to write through symbolic
+links, refuses versions that do not look like versions, and runs `sudo apt` only by absolute
+path and only after your yes. Two rules for you: run `flenv create` before sourcing any
+`.flenv/bin/activate`, and read an unknown project before building it. Details, and how to
+report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Limits
 

@@ -4,13 +4,15 @@
 
 When `flutter-env.yaml` is missing, `flenv create` reads the project's Gradle wrapper
 (`android/gradle/wrapper/gradle-wrapper.properties`) and Android Gradle Plugin version
-(`android/build.gradle` or the plugins block of `android/settings.gradle`). Gradle sets the
-highest Java it can run on, the plugin sets the lowest it accepts, and flenv picks the highest
-LTS (8, 11, 17, 21, 25) in between.
+(`android/build.gradle`, `android/settings.gradle`, or their `.kts` versions). Gradle sets the
+range of Java it can run on, the plugin sets the lowest it accepts, and flenv picks the
+**lowest** LTS (8, 11, 17, 21, 25) that fits both. That is the version the plugin documents
+as required, and usually the one the project compiles to.
 
-The table is short on purpose. Each row carries its source, and a row is marked as proven only
-when a real build confirmed it (`lib/src/tables.dart`). A version outside the table stops
-`flenv create` with a request for `--java`, instead of a guess.
+The table covers Gradle 7.0 to 9.9 and the Android Gradle Plugin 7.0 to 9.5, each row with its
+source, and a row is marked as proven only when a real build confirmed it (`lib/src/tables.dart`).
+A version outside the table, or a plugin version flenv cannot read (a variable, a version
+catalog), stops `flenv create` with a request for `--java`, instead of a guess.
 
 ## How Gradle picks its Java
 
@@ -52,7 +54,10 @@ Flutter tools sources), which the `android/gradle.properties` line overrides.
   with `(flenv)`, and defines `deactivate`, which restores all of them. Like a venv, it holds
   absolute paths of this machine, which is why `.flenv/` is never committed.
 
-The JDK is chosen by running each candidate's `bin/java -version`, never by its folder name.
+The JDK is chosen by running each candidate's `bin/java -version`, never by its folder name,
+and it must have `bin/javac`. A Java runtime without a compiler (on Ubuntu, `openjdk-17-jre`
+without `openjdk-17-jdk`) runs Gradle but fails the build with `does not provide the required
+capabilities: [JAVA_COMPILER]`, so flenv refuses it and names the JDK package to install.
 
 ## Tested
 

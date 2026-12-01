@@ -11,10 +11,8 @@ import 'host.dart';
 const _wrapperProperties = 'android/gradle/wrapper/gradle-wrapper.properties';
 const _rootBuildGradle = 'android/build.gradle';
 const _settingsGradle = 'android/settings.gradle';
-const _kotlinScripts = [
-  'android/build.gradle.kts',
-  'android/settings.gradle.kts',
-];
+const _rootBuildGradleKts = 'android/build.gradle.kts';
+const _settingsGradleKts = 'android/settings.gradle.kts';
 const _pubspec = 'pubspec.yaml';
 const _fvmrc = '.fvmrc';
 const _legacyFvmConfig = '.fvm/fvm_config.json';
@@ -29,6 +27,13 @@ final _agpClasspath = RegExp(
 final _agpPluginId = RegExp(
   r'''id\s+(['"])com\.android\.application\1\s+version\s+(['"])([^'"]*)\2''',
 );
+final _agpClasspathKts = RegExp(
+  r'''classpath\(\s*"com\.android\.tools\.build:gradle:([^"]*)"\s*\)''',
+);
+final _agpPluginIdKts = RegExp(
+  r'''id\(\s*"com\.android\.application"\s*\)\s+version\s+"([^"]*)"''',
+);
+final _versionCatalog = RegExp(r'alias\(\s*libs\.plugins\.');
 
 Finding<Version> gradleWrapperVersion(String projectRoot) {
   switch (_readProjectFile(projectRoot, _wrapperProperties)) {
@@ -58,26 +63,20 @@ Finding<Version> gradleWrapperVersion(String projectRoot) {
 }
 
 Finding<Version> androidGradlePluginVersion(String projectRoot) {
-  final hasGroovy = [
-    _rootBuildGradle,
-    _settingsGradle,
-  ].any((relative) => _projectFile(projectRoot, relative).existsSync());
-  if (!hasGroovy) {
-    if (_kotlinScripts.any(
-      (relative) => _projectFile(projectRoot, relative).existsSync(),
-    )) {
-      return const Unknown('Kotlin DSL is not supported yet');
-    }
+  final scripts = [
+    (_rootBuildGradle, _agpClasspath, 2),
+    (_settingsGradle, _agpPluginId, 3),
+    (_rootBuildGradleKts, _agpClasspathKts, 1),
+    (_settingsGradleKts, _agpPluginIdKts, 1),
+  ].where((script) => _projectFile(projectRoot, script.$1).existsSync());
+  if (scripts.isEmpty) {
     return const Unknown(
-      'neither $_rootBuildGradle nor $_settingsGradle was found',
+      'neither android/build.gradle(.kts) nor android/settings.gradle(.kts) was found',
     );
   }
 
-  for (final (relative, pattern, group) in [
-    (_rootBuildGradle, _agpClasspath, 2),
-    (_settingsGradle, _agpPluginId, 3),
-  ]) {
-    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+  var usesCatalog = false;
+  for (final (relative, pattern, group) in scripts) {
     final String content;
     switch (_readProjectFile(projectRoot, relative)) {
       case Unknown(:final reason):
@@ -85,7 +84,9 @@ Finding<Version> androidGradlePluginVersion(String projectRoot) {
       case Known(:final value):
         content = value;
     }
-    final declared = _uncommentedLines(content)
+    final lines = _uncommentedLines(content).toList();
+    usesCatalog |= lines.any(_versionCatalog.hasMatch);
+    final declared = lines
         .expand((line) => pattern.allMatches(line))
         .map((match) => match.group(group)!)
         .toSet();
@@ -110,9 +111,14 @@ Finding<Version> androidGradlePluginVersion(String projectRoot) {
       );
     }
   }
+  if (usesCatalog) {
+    return const Unknown(
+      'the Android Gradle Plugin version comes from a version catalog '
+      '(gradle/libs.versions.toml), not supported yet',
+    );
+  }
   return const Unknown(
-    'no Android Gradle Plugin version in $_rootBuildGradle (classpath) '
-    'nor in $_settingsGradle (plugins block)',
+    'no Android Gradle Plugin version in the build or settings scripts of android/',
   );
 }
 
@@ -170,6 +176,102 @@ Finding<Version> bundledDartVersion(String flutterVersion, Host host) {
   } on FormatException {
     return Unknown('Dart SDK version "$raw" in ${file.path} is not readable');
   }
+}
+
+final _kgpPluginId = RegExp(
+  r"""id\s+(['"])org\.jetbrains\.kotlin\.android\1\s+version\s+(['"])([^'"]*)\2""",
+);
+final _kgpPluginIdKts = RegExp(
+  r'id\(\s*"org\.jetbrains\.kotlin\.android"\s*\)\s+version\s+"([^"]*)"',
+);
+final _kotlinVersionExt = RegExp(
+  r"""ext\.kotlin_version\s*=\s*(['"])([^'"]*)\1""",
+);
+
+/// The Kotlin Gradle plugin version, from the plugins block or the older
+/// `ext.kotlin_version`.
+Finding<Version> kotlinPluginVersion(String projectRoot) {
+  for (final (relative, pattern, group) in [
+    (_settingsGradle, _kgpPluginId, 3),
+    (_settingsGradleKts, _kgpPluginIdKts, 1),
+    (_rootBuildGradle, _kotlinVersionExt, 2),
+  ]) {
+    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+    switch (_readProjectFile(projectRoot, relative)) {
+      case Unknown(:final reason):
+        return Unknown(reason);
+      case Known(:final value):
+        final match = _uncommentedLines(value)
+            .map(pattern.firstMatch)
+            .whereType<RegExpMatch>()
+            .firstOrNull;
+        if (match == null) continue;
+        try {
+          return Known(Version.parse(match.group(group)!), origin: relative);
+        } on FormatException {
+          return Unknown('Kotlin plugin version in $relative is not readable');
+        }
+    }
+  }
+  return const Unknown('no Kotlin Gradle plugin in android/');
+}
+
+final _javaVersionConstant = RegExp(r'JavaVersion\.VERSION_(?:1_)?(\d+)');
+
+/// The Java version the app module compiles to, e.g. 17 for
+/// `JavaVersion.VERSION_17` and 8 for `JavaVersion.VERSION_1_8`.
+Finding<int> compileTargetJava(String projectRoot) {
+  for (final relative in [
+    'android/app/build.gradle',
+    'android/app/build.gradle.kts',
+  ]) {
+    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+    switch (_readProjectFile(projectRoot, relative)) {
+      case Unknown(:final reason):
+        return Unknown(reason);
+      case Known(:final value):
+        final match = _uncommentedLines(value)
+            .map(_javaVersionConstant.firstMatch)
+            .whereType<RegExpMatch>()
+            .firstOrNull;
+        if (match != null) {
+          return Known(int.parse(match.group(1)!), origin: relative);
+        }
+    }
+  }
+  return const Unknown(
+    'no JavaVersion.VERSION_ in android/app/build.gradle(.kts)',
+  );
+}
+
+const flutterChannels = {'stable', 'beta', 'master', 'main'};
+
+/// The version an fvm SDK really is, e.g. 3.50.0 for the "stable" channel.
+Finding<String> installedFlutterVersion(String name, Host host) {
+  final versionsDir = p.normalize(p.absolute(host.fvmVersionsDir));
+  final sdkDir = p.normalize(p.join(versionsDir, name));
+  if (name.trim().isEmpty || !p.isWithin(versionsDir, sdkDir)) {
+    return Unknown(
+      '"$name" does not name a directory inside ${host.fvmVersionsDir}',
+    );
+  }
+  final json = File(p.join(sdkDir, 'bin', 'cache', 'flutter.version.json'));
+  if (json.existsSync()) {
+    try {
+      final document = jsonDecode(json.readAsStringSync());
+      final version = document is Map ? document['frameworkVersion'] : null;
+      if (version is String && version.trim().isNotEmpty) {
+        return Known(version.trim(), origin: json.path);
+      }
+    } on FormatException {
+      return Unknown('${json.path} is not valid JSON');
+    }
+  }
+  final plain = File(p.join(sdkDir, 'version'));
+  if (plain.existsSync() && plain.readAsStringSync().trim().isNotEmpty) {
+    return Known(plain.readAsStringSync().trim(), origin: plain.path);
+  }
+  return Unknown('Flutter "$name" is not installed by fvm');
 }
 
 Finding<String> fvmFlutterVersion(String projectRoot) {

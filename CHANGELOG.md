@@ -1,3 +1,13 @@
+## 0.3.0
+
+- Reads the Android Gradle Plugin version from Kotlin DSL scripts (`.kts`).
+- Java table from Gradle 7.0 to 9.9 and the Android Gradle Plugin 7.0 to 9.5; picks the lowest LTS both accept.
+- A channel in `.fvmrc` (`stable`...) is written as its real version, with a hint to pin it.
+- Requires a JDK with `javac`: a Java runtime alone is refused, with the package to install.
+- In a terminal, asks for the Java version when it cannot deduce it, and offers `sudo apt install openjdk-<major>-jdk`, run only on yes.
+- Refuses to write through symbolic links, refuses forged versions, runs apt by absolute path, warns about a committed `.flenv/`. See SECURITY.md.
+- `recommendation:` lines: Gradle, Android Gradle Plugin, Kotlin and Java checked against the minimums of the declared Flutter, Dart against `pubspec.yaml`.
+
 ## 0.2.1
 
 - Declare the `flenv` executable, so that `dart pub global activate` creates the `flenv` command.
