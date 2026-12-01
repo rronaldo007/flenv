@@ -1,0 +1,249 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
+
+import 'finding.dart';
+import 'host.dart';
+
+const _wrapperProperties = 'android/gradle/wrapper/gradle-wrapper.properties';
+const _rootBuildGradle = 'android/build.gradle';
+const _settingsGradle = 'android/settings.gradle';
+const _kotlinScripts = [
+  'android/build.gradle.kts',
+  'android/settings.gradle.kts',
+];
+const _pubspec = 'pubspec.yaml';
+const _fvmrc = '.fvmrc';
+const _legacyFvmConfig = '.fvm/fvm_config.json';
+
+final _distributionUrlLine = RegExp(r'^\s*distributionUrl\s*[=:\s]\s*(.*)$');
+final _propertiesEscape = RegExp(r'\\(u[0-9a-fA-F]{4}|.)');
+final _distributionFile = RegExp(r'(?:^|/)gradle-([^/]+)-(?:all|bin)\.zip$');
+final _twoNumberVersion = RegExp(r'^\d+\.\d+$');
+final _agpClasspath = RegExp(
+  r'''classpath\s+(['"])com\.android\.tools\.build:gradle:([^'"]*)\1''',
+);
+final _agpPluginId = RegExp(
+  r'''id\s+(['"])com\.android\.application\1\s+version\s+(['"])([^'"]*)\2''',
+);
+
+Finding<Version> gradleWrapperVersion(String projectRoot) {
+  switch (_readProjectFile(projectRoot, _wrapperProperties)) {
+    case Unknown(:final reason):
+      return Unknown(reason);
+    case Known(:final value):
+      final url = _propertyValue(value, _distributionUrlLine);
+      if (url == null) {
+        return Unknown('$_wrapperProperties has no distributionUrl');
+      }
+      final match = _distributionFile.firstMatch(url);
+      if (match == null) {
+        return Unknown(
+          'distributionUrl "$url" does not name a gradle-<version>-(all|bin).zip',
+        );
+      }
+      final raw = match.group(1)!;
+      final normalized = _twoNumberVersion.hasMatch(raw) ? '$raw.0' : raw;
+      try {
+        return Known(Version.parse(normalized), origin: _wrapperProperties);
+      } on FormatException {
+        return Unknown(
+          'Gradle version "$raw" in $_wrapperProperties is not a semantic version',
+        );
+      }
+  }
+}
+
+Finding<Version> androidGradlePluginVersion(String projectRoot) {
+  final hasGroovy = [
+    _rootBuildGradle,
+    _settingsGradle,
+  ].any((relative) => _projectFile(projectRoot, relative).existsSync());
+  if (!hasGroovy) {
+    if (_kotlinScripts.any(
+      (relative) => _projectFile(projectRoot, relative).existsSync(),
+    )) {
+      return const Unknown('Kotlin DSL is not supported yet');
+    }
+    return const Unknown(
+      'neither $_rootBuildGradle nor $_settingsGradle was found',
+    );
+  }
+
+  for (final (relative, pattern, group) in [
+    (_rootBuildGradle, _agpClasspath, 2),
+    (_settingsGradle, _agpPluginId, 3),
+  ]) {
+    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+    final String content;
+    switch (_readProjectFile(projectRoot, relative)) {
+      case Unknown(:final reason):
+        return Unknown(reason);
+      case Known(:final value):
+        content = value;
+    }
+    final declared = _uncommentedLines(content)
+        .expand((line) => pattern.allMatches(line))
+        .map((match) => match.group(group)!)
+        .toSet();
+    if (declared.isEmpty) continue;
+    if (declared.length > 1) {
+      return Unknown(
+        '$relative declares several Android Gradle Plugin versions: '
+        '${declared.join(', ')}',
+      );
+    }
+    final raw = declared.single;
+    if (raw.contains(r'$')) {
+      return Unknown(
+        'Android Gradle Plugin version in $relative is a variable ($raw)',
+      );
+    }
+    try {
+      return Known(Version.parse(raw), origin: relative);
+    } on FormatException {
+      return Unknown(
+        'Android Gradle Plugin version "$raw" in $relative is not a semantic version',
+      );
+    }
+  }
+  return const Unknown(
+    'no Android Gradle Plugin version in $_rootBuildGradle (classpath) '
+    'nor in $_settingsGradle (plugins block)',
+  );
+}
+
+Finding<VersionConstraint> pubspecSdkConstraint(String projectRoot) {
+  switch (_readProjectFile(projectRoot, _pubspec)) {
+    case Unknown(:final reason):
+      return Unknown(reason);
+    case Known(:final value):
+      final Object? document;
+      try {
+        document = loadYaml(value);
+      } on YamlException catch (e) {
+        return Unknown('$_pubspec is not valid YAML: ${e.message}');
+      }
+      final environment = document is YamlMap ? document['environment'] : null;
+      if (environment is! YamlMap) {
+        return const Unknown('$_pubspec has no environment section');
+      }
+      final sdk = environment['sdk'];
+      if (sdk is! String) {
+        return const Unknown('$_pubspec has no environment.sdk string');
+      }
+      try {
+        return Known(VersionConstraint.parse(sdk), origin: _pubspec);
+      } on FormatException {
+        return Unknown('environment.sdk "$sdk" in $_pubspec cannot be parsed');
+      }
+  }
+}
+
+Finding<Version> bundledDartVersion(String flutterVersion, Host host) {
+  final versionsDir = p.normalize(p.absolute(host.fvmVersionsDir));
+  final sdkDir = p.normalize(p.join(versionsDir, flutterVersion));
+  if (flutterVersion.trim().isEmpty || !p.isWithin(versionsDir, sdkDir)) {
+    return Unknown(
+      'Flutter version "$flutterVersion" does not name a directory '
+      'inside ${host.fvmVersionsDir}',
+    );
+  }
+  final file = File(p.join(sdkDir, 'bin', 'cache', 'dart-sdk', 'version'));
+  if (!file.existsSync()) {
+    return Unknown(
+      'Flutter $flutterVersion is not installed by fvm, '
+      'or its Dart SDK was never downloaded',
+    );
+  }
+  final String raw;
+  try {
+    raw = file.readAsStringSync().trim();
+  } on FileSystemException catch (e) {
+    return Unknown('${file.path} cannot be read: ${e.message}');
+  }
+  try {
+    return Known(Version.parse(raw), origin: file.path);
+  } on FormatException {
+    return Unknown('Dart SDK version "$raw" in ${file.path} is not readable');
+  }
+}
+
+Finding<String> fvmFlutterVersion(String projectRoot) {
+  if (_projectFile(projectRoot, _fvmrc).existsSync()) {
+    return _jsonStringField(projectRoot, _fvmrc, 'flutter');
+  }
+  if (_projectFile(projectRoot, _legacyFvmConfig).existsSync()) {
+    return _jsonStringField(projectRoot, _legacyFvmConfig, 'flutterSdkVersion');
+  }
+  return const Unknown('neither $_fvmrc nor $_legacyFvmConfig was found');
+}
+
+Finding<String> _jsonStringField(
+  String projectRoot,
+  String relative,
+  String key,
+) {
+  switch (_readProjectFile(projectRoot, relative)) {
+    case Unknown(:final reason):
+      return Unknown(reason);
+    case Known(:final value):
+      final Object? document;
+      try {
+        document = jsonDecode(value);
+      } on FormatException {
+        return Unknown('$relative is not valid JSON');
+      }
+      final field = document is Map ? document[key] : null;
+      if (field is! String || field.trim().isEmpty) {
+        return Unknown('$relative has no "$key" string');
+      }
+      return Known(field.trim(), origin: relative);
+  }
+}
+
+File _projectFile(String projectRoot, String relative) =>
+    File(p.joinAll([projectRoot, ...relative.split('/')]));
+
+Finding<String> _readProjectFile(String projectRoot, String relative) {
+  final file = _projectFile(projectRoot, relative);
+  if (!file.existsSync()) return Unknown('$relative not found');
+  try {
+    return Known(file.readAsStringSync(), origin: relative);
+  } on FileSystemException catch (e) {
+    return Unknown('$relative cannot be read: ${e.message}');
+  }
+}
+
+String? _propertyValue(String content, RegExp keyLine) {
+  String? value;
+  for (final line in const LineSplitter().convert(content)) {
+    final trimmed = line.trimLeft();
+    if (trimmed.startsWith('#') || trimmed.startsWith('!')) continue;
+    final match = keyLine.firstMatch(line);
+    if (match != null) value = _unescapeProperty(match.group(1)!);
+  }
+  return value;
+}
+
+String _unescapeProperty(String value) =>
+    value.replaceAllMapped(_propertiesEscape, (match) {
+      final escaped = match.group(1)!;
+      if (escaped.length == 5) {
+        return String.fromCharCode(int.parse(escaped.substring(1), radix: 16));
+      }
+      return switch (escaped) {
+        't' => '\t',
+        'n' => '\n',
+        'r' => '\r',
+        'f' => '\f',
+        _ => escaped,
+      };
+    });
+
+Iterable<String> _uncommentedLines(String content) => const LineSplitter()
+    .convert(content)
+    .where((line) => !line.trimLeft().startsWith('//'));
