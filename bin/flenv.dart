@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:flenv/src/activate.dart';
 import 'package:flenv/src/create.dart';
 import 'package:flenv/src/env_file.dart';
 import 'package:flenv/src/host.dart';
@@ -9,7 +10,8 @@ import 'package:flenv/src/link.dart';
 const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--project <dir>]
 
 Sets up the project's toolchain environment. Writes flutter-env.yaml when it is
-missing (from .fvmrc and the Gradle files), then links .flenv/java.''';
+missing (from .fvmrc and the Gradle files), links .flenv/java, and writes
+.flenv/bin/activate: run "source .flenv/bin/activate", leave with "deactivate".''';
 
 void main(List<String> arguments) {
   final parser = ArgParser()
@@ -64,16 +66,17 @@ void _create(String projectRoot, String? flutter, int? java) {
     stdout.writeln(reason);
   }
   stdout.writeln('java ${result.env.java}: .flenv/java -> ${result.link.jdk}');
-  for (final warning in result.link.warnings) {
+  for (final warning in result.warnings) {
     stdout.writeln('warning: $warning');
   }
   if (result.changed.isEmpty) {
     stdout.writeln('already set up, nothing changed');
-    return;
+  } else {
+    stdout.writeln('changed: ${result.changed.join(', ')}');
+    final toCommit = result.changed.where((f) => !f.startsWith('.flenv/'));
+    if (toCommit.isNotEmpty) stdout.writeln('commit: ${toCommit.join(', ')}');
   }
-  stdout.writeln('changed: ${result.changed.join(', ')}');
-  final toCommit = result.changed.where((f) => f != '.flenv/java');
-  if (toCommit.isNotEmpty) stdout.writeln('commit: ${toCommit.join(', ')}');
+  stdout.writeln('activate: source $activatePath');
 }
 
 void _fail(String message, int code) {

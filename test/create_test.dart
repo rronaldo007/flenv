@@ -135,9 +135,27 @@ void main() {
         '.flenv/java',
         'android/gradle.properties',
         '.gitignore',
+        '.flenv/bin/activate',
+      ]);
+      expect(result.warnings, [
+        'Flutter 3.7.12 is not installed: run "fvm install 3.7.12"',
       ]);
     },
   );
+
+  test('refuses a flutter version that leaves the fvm directory', () {
+    expect(
+      () => run(flutter: '../../etc', java: 11),
+      throwsA(isA<CreateException>()),
+    );
+    expect(envFile().existsSync(), isFalse);
+  });
+
+  test('no warning when the declared Flutter is installed', () {
+    Directory(p.join(host.fvmVersionsDir, '3.7.12', 'bin'))
+        .createSync(recursive: true);
+    expect(run().warnings, isEmpty);
+  });
 
   test('changes nothing on a second run', () {
     run();

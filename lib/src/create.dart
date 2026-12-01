@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'activate.dart';
 import 'env_file.dart';
 import 'finding.dart';
 import 'host.dart';
@@ -19,10 +20,18 @@ class CreateException implements Exception {
 }
 
 class CreateResult {
-  CreateResult({required this.env, required this.link, this.written});
+  CreateResult({
+    required this.env,
+    required this.link,
+    required this.activateChanged,
+    required this.warnings,
+    this.written,
+  });
 
   final FlutterEnv env;
   final LinkResult link;
+  final bool activateChanged;
+  final List<String> warnings;
 
   /// Why each value was chosen, when flutter-env.yaml was written by this run.
   final List<String>? written;
@@ -30,6 +39,7 @@ class CreateResult {
   List<String> get changed => [
     if (written != null) envFileName,
     ...link.changed,
+    if (activateChanged) activatePath,
   ];
 }
 
@@ -40,48 +50,68 @@ CreateResult create({
   int? java,
   List<String> jdkRoots = linuxJdkRoots,
 }) {
-  if (!File(p.join(projectRoot, 'android', 'gradle.properties')).existsSync()) {
+  final root = p.normalize(p.absolute(projectRoot));
+  if (!File(p.join(root, 'android', 'gradle.properties')).existsSync()) {
     throw CreateException(
       'android/gradle.properties not found: not a Flutter Android project',
     );
   }
-  final envFile = File(p.join(projectRoot, envFileName));
+  final envFile = File(p.join(root, envFileName));
+  final FlutterEnv env;
+  List<String>? written;
   if (envFile.existsSync()) {
     if (flutter != null || java != null) {
       throw CreateException(
         '$envFileName already exists: edit it instead of passing --flutter or --java',
       );
     }
-    final env = FlutterEnv.load(projectRoot);
-    return CreateResult(
-      env: env,
-      link: link(
-        projectRoot: projectRoot,
-        env: env,
-        host: host,
-        jdkRoots: jdkRoots,
-      ),
-    );
+    env = FlutterEnv.load(root);
+  } else {
+    final reasons = <String>[];
+    final flutterVersion = flutter ?? _flutterFromFvm(root, reasons);
+    if (flutter != null) reasons.add('flutter $flutter: given');
+    final javaVersion = java ?? _javaFromGradle(root, reasons);
+    if (java != null) reasons.add('java $java: given');
+    env = FlutterEnv(flutter: flutterVersion, java: javaVersion);
+    written = reasons;
   }
 
-  final reasons = <String>[];
-  final flutterVersion = flutter ?? _flutterFromFvm(projectRoot, reasons);
-  if (flutter != null) reasons.add('flutter $flutter: given');
-  final javaVersion = java ?? _javaFromGradle(projectRoot, reasons);
-  if (java != null) reasons.add('java $java: given');
-
-  final env = FlutterEnv(flutter: flutterVersion, java: javaVersion);
-  envFile.writeAsStringSync('flutter: ${env.flutter}\njava: ${env.java}\n');
+  final flutterSdk = _flutterSdk(env.flutter, host);
+  if (written != null) {
+    envFile.writeAsStringSync('flutter: ${env.flutter}\njava: ${env.java}\n');
+  }
+  final linked = link(
+    projectRoot: root,
+    env: env,
+    host: host,
+    jdkRoots: jdkRoots,
+  );
+  final activateChanged = writeActivate(
+    root,
+    activateScript(projectRoot: root, flutterSdk: flutterSdk),
+  );
   return CreateResult(
     env: env,
-    link: link(
-      projectRoot: projectRoot,
-      env: env,
-      host: host,
-      jdkRoots: jdkRoots,
-    ),
-    written: reasons,
+    link: linked,
+    activateChanged: activateChanged,
+    warnings: [
+      ...linked.warnings,
+      if (!Directory(flutterSdk).existsSync())
+        'Flutter ${env.flutter} is not installed: run "fvm install ${env.flutter}"',
+    ],
+    written: written,
   );
+}
+
+String _flutterSdk(String version, Host host) {
+  final versions = p.normalize(p.absolute(host.fvmVersionsDir));
+  final sdk = p.normalize(p.join(versions, version));
+  if (!p.isWithin(versions, sdk)) {
+    throw CreateException(
+      'flutter "$version" in $envFileName is not a version name',
+    );
+  }
+  return sdk;
 }
 
 String _flutterFromFvm(String projectRoot, List<String> reasons) {
