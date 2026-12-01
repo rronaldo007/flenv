@@ -58,7 +58,7 @@ flenv create
 
 ```
 flutter 3.7.12: from .fvmrc
-java 11: Gradle 7.0.2 runs on Java 16 at most, Android Gradle Plugin 7.0.1 needs Java 11 or newer
+java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer; lowest LTS that fits
 java 11: .flenv/java -> /usr/lib/jvm/java-11-openjdk-amd64
 changed: flutter-env.yaml, .flenv/java, android/gradle.properties, .gitignore, .flenv/bin/activate
 commit: flutter-env.yaml, android/gradle.properties, .gitignore
@@ -68,7 +68,7 @@ activate: source .flenv/bin/activate
 Line by line:
 
 1. the Flutter version, read from `.fvmrc`;
-2. the Java version, and why: the highest LTS that the project's Gradle and Android Gradle
+2. the Java version, and why: the lowest LTS that the project's Gradle and Android Gradle
    Plugin both accept;
 3. the JDK found on this machine for that version;
 4. every file it wrote;

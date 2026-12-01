@@ -27,7 +27,9 @@ class JavaLimit {
 
 const _gradleDocs =
     'https://docs.gradle.org/current/userguide/compatibility.html';
+const _agpNotes = 'https://developer.android.com/build/releases/past-releases';
 
+/// Highest Java that can run each Gradle version.
 const gradleMaxJava = [
   JavaLimit(
     '7.0.0',
@@ -38,16 +40,33 @@ const gradleMaxJava = [
   ),
   JavaLimit('7.3.0', '7.5.0', 17, source: _gradleDocs),
   JavaLimit('7.5.0', '7.6.0', 18, source: _gradleDocs),
+  JavaLimit('7.6.0', '8.3.0', 19, source: _gradleDocs),
+  JavaLimit('8.3.0', '8.5.0', 20, source: _gradleDocs),
+  JavaLimit('8.5.0', '8.8.0', 21, source: _gradleDocs),
+  JavaLimit('8.8.0', '8.10.0', 22, source: _gradleDocs),
+  JavaLimit('8.10.0', '8.14.0', 23, source: _gradleDocs),
+  JavaLimit('8.14.0', '9.1.0', 24, source: _gradleDocs),
+  JavaLimit('9.1.0', '9.4.0', 25, source: _gradleDocs),
+  JavaLimit('9.4.0', '9.8.0', 26, source: _gradleDocs),
+  JavaLimit('9.8.0', '9.10.0', 27, source: _gradleDocs),
 ];
 
+/// Lowest Java that can run each Gradle version.
+const gradleMinJava = [
+  JavaLimit('7.0.0', '9.0.0', 8, source: _gradleDocs),
+  JavaLimit('9.0.0', '9.10.0', 17, source: _gradleDocs),
+];
+
+/// Lowest Java each Android Gradle Plugin version needs.
 const agpMinJava = [
   JavaLimit(
     '7.0.0',
     '8.0.0',
     11,
-    source: 'https://developer.android.com/build/releases/past-releases/agp-7-0-0-release-notes',
+    source: '$_agpNotes/agp-7-0-0-release-notes',
     proof: 'AGP 7.0.1 built with Java 11 (2026-12-01)',
   ),
+  JavaLimit('8.0.0', '9.6.0', 17, source: '$_agpNotes/agp-8-0-0-release-notes'),
 ];
 
 JavaLimit? _limitFor(List<JavaLimit> table, Version version) {
@@ -57,26 +76,31 @@ JavaLimit? _limitFor(List<JavaLimit> table, Version version) {
   return null;
 }
 
+/// The lowest LTS Java that both the Gradle wrapper and the Android Gradle
+/// Plugin accept (rule chosen on 2026-12-01).
 Finding<int> javaForProject({required Version gradle, required Version agp}) {
   final max = _limitFor(gradleMaxJava, gradle);
-  if (max == null) {
+  final gradleMin = _limitFor(gradleMinJava, gradle);
+  if (max == null || gradleMin == null) {
     return Unknown('Gradle $gradle is not in flenv\'s table yet');
   }
-  final min = _limitFor(agpMinJava, agp);
-  if (min == null) {
+  final agpMin = _limitFor(agpMinJava, agp);
+  if (agpMin == null) {
     return Unknown('Android Gradle Plugin $agp is not in flenv\'s table yet');
   }
-  final allowed = javaLts.where((v) => v >= min.java && v <= max.java);
+  final min = agpMin.java > gradleMin.java ? agpMin.java : gradleMin.java;
+  final allowed = javaLts.where((v) => v >= min && v <= max.java);
   if (allowed.isEmpty) {
     return Unknown(
-      'no LTS Java between ${min.java} (Android Gradle Plugin $agp) '
+      'no LTS Java between $min (Android Gradle Plugin $agp) '
       'and ${max.java} (Gradle $gradle)',
     );
   }
   return Known(
-    allowed.last,
+    allowed.first,
     origin:
-        'Gradle $gradle runs on Java ${max.java} at most, '
-        'Android Gradle Plugin $agp needs Java ${min.java} or newer',
+        'Gradle $gradle runs on Java ${gradleMin.java} to ${max.java}, '
+        'Android Gradle Plugin $agp needs Java ${agpMin.java} or newer; '
+        'lowest LTS that fits',
   );
 }
