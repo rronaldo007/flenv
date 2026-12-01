@@ -31,12 +31,27 @@ abstract class PackageInstaller {
   Future<int> run(List<String> command);
 }
 
+/// Runs apt through absolute paths, never through `PATH`: an activated or
+/// tampered `PATH` could put a fake `sudo` first and catch the password.
 class AptInstaller implements PackageInstaller {
+  AptInstaller({
+    this.sudo = '/usr/bin/sudo',
+    this.apt = '/usr/bin/apt',
+    this.aptCache = '/usr/bin/apt-cache',
+  });
+
+  final String sudo;
+  final String apt;
+  final String aptCache;
+
   @override
   List<String>? commandFor(String package) {
+    if (![sudo, apt, aptCache].every((tool) => File(tool).existsSync())) {
+      return null;
+    }
     final ProcessResult policy;
     try {
-      policy = Process.runSync('apt-cache', ['policy', package]);
+      policy = Process.runSync(aptCache, ['policy', package]);
     } on ProcessException {
       return null;
     }
@@ -46,7 +61,7 @@ class AptInstaller implements PackageInstaller {
     if (policy.exitCode != 0 || candidate == null || candidate == '(none)') {
       return null;
     }
-    return ['sudo', 'apt', 'install', package];
+    return [sudo, apt, 'install', package];
   }
 
   @override

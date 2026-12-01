@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'safe_write.dart';
+
 const activatePath = '.flenv/bin/activate';
 
 String shellQuote(String value) => "'${value.replaceAll("'", r"'\''")}'";
@@ -71,6 +73,7 @@ hash -r 2> /dev/null
 
 /// Returns true when the file was created or changed.
 bool writeActivate(String projectRoot, String script) {
+  ensureNoLink(projectRoot, activatePath);
   final file = File(p.join(projectRoot, activatePath));
   if (file.existsSync() && file.readAsStringSync() == script) return false;
   file.parent.createSync(recursive: true);

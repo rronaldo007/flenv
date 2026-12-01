@@ -4,10 +4,14 @@ import 'package:path/path.dart' as p;
 
 import 'env_file.dart';
 import 'host.dart';
+import 'safe_write.dart';
 
 const javaHomeKey = 'org.gradle.java.home';
 const linkedJavaHome = '../.flenv/java';
 const linuxJdkRoots = ['/usr/lib/jvm'];
+
+/// Files `link` writes; `.flenv/java` itself is flenv's own link.
+const linkTargets = ['android/gradle.properties', '.gitignore', '.flenv'];
 
 class LinkException implements Exception {
   LinkException(this.message);
@@ -36,6 +40,9 @@ LinkResult link({
   required Host host,
   List<String> jdkRoots = linuxJdkRoots,
 }) {
+  for (final target in linkTargets) {
+    ensureNoLink(projectRoot, target);
+  }
   final properties = File(p.join(projectRoot, 'android', 'gradle.properties'));
   if (!properties.existsSync()) {
     throw LinkException(

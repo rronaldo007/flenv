@@ -236,6 +236,14 @@ flenv never downloads anything by itself and never guesses: when it is not sure,
 stops, and a JDK is installed only through the `apt` command it shows you, after your yes.
 How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
 
+## Security
+
+flenv treats a freshly cloned project as untrusted: it refuses to write through symbolic
+links, refuses versions that do not look like versions, and runs `sudo apt` only by absolute
+path and only after your yes. Two rules for you: run `flenv create` before sourcing any
+`.flenv/bin/activate`, and read an unknown project before building it. Details, and how to
+report a vulnerability: [SECURITY.md](SECURITY.md).
+
 ## Limits
 
 - Linux only for now: JDKs are looked up in `/usr/lib/jvm`.

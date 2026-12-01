@@ -6,6 +6,7 @@ import 'package:flenv/src/create.dart';
 import 'package:flenv/src/env_file.dart';
 import 'package:flenv/src/host.dart';
 import 'package:flenv/src/link.dart';
+import 'package:flenv/src/safe_write.dart';
 import 'package:flenv/src/session.dart';
 
 const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--project <dir>]
@@ -52,6 +53,8 @@ Future<void> main(List<String> arguments) async {
   } on EnvFileException catch (e) {
     _fail('error: $e', 1);
   } on LinkException catch (e) {
+    _fail('error: $e', 1);
+  } on UnsafePathException catch (e) {
     _fail('error: $e', 1);
   }
 }

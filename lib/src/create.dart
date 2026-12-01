@@ -8,6 +8,7 @@ import 'finding.dart';
 import 'host.dart';
 import 'link.dart';
 import 'project_versions.dart';
+import 'safe_write.dart';
 import 'tables.dart';
 
 class CreateException implements Exception {
@@ -70,6 +71,15 @@ CreateResult create({
       'android/gradle.properties not found: not a Flutter Android project',
     );
   }
+  for (final target in [envFileName, ...linkTargets, activatePath]) {
+    ensureNoLink(root, target);
+  }
+  if (flutter != null && !isVersionName(flutter)) {
+    throw CreateException('--flutter must be a version or a channel name');
+  }
+  if (java != null && !isJavaMajor(java)) {
+    throw CreateException('--java must be a major version between 8 and 99');
+  }
   final envFile = File(p.join(root, envFileName));
   final FlutterEnv env;
   List<String>? written;
@@ -118,6 +128,7 @@ CreateResult create({
     link: linked,
     activateChanged: activateChanged,
     warnings: [
+      ?trackedFlenvWarning(root),
       ...notes,
       ...linked.warnings,
       if (!Directory(flutterSdk).existsSync())
@@ -145,9 +156,17 @@ String _flutterFromFvm(
   List<String> notes,
 ) {
   switch (fvmFlutterVersion(projectRoot)) {
+    case Known(:final value, :final origin) when !isVersionName(value):
+      throw CreateException(
+        '$origin: "flutter" is not a version or a channel name',
+      );
     case Known(:final value, :final origin)
         when flutterChannels.contains(value):
       switch (installedFlutterVersion(value, host)) {
+        case Known(value: final version) when !isVersionName(version):
+          throw CreateException(
+            'the "$value" SDK reports an unexpected version name',
+          );
         case Known(value: final version):
           reasons.add('flutter $version: from $origin ("$value" today)');
           notes.add(
