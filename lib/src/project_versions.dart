@@ -178,6 +178,34 @@ Finding<Version> bundledDartVersion(String flutterVersion, Host host) {
   }
 }
 
+final _javaVersionConstant = RegExp(r'JavaVersion\.VERSION_(?:1_)?(\d+)');
+
+/// The Java version the app module compiles to, e.g. 17 for
+/// `JavaVersion.VERSION_17` and 8 for `JavaVersion.VERSION_1_8`.
+Finding<int> compileTargetJava(String projectRoot) {
+  for (final relative in [
+    'android/app/build.gradle',
+    'android/app/build.gradle.kts',
+  ]) {
+    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+    switch (_readProjectFile(projectRoot, relative)) {
+      case Unknown(:final reason):
+        return Unknown(reason);
+      case Known(:final value):
+        final match = _uncommentedLines(value)
+            .map(_javaVersionConstant.firstMatch)
+            .whereType<RegExpMatch>()
+            .firstOrNull;
+        if (match != null) {
+          return Known(int.parse(match.group(1)!), origin: relative);
+        }
+    }
+  }
+  return const Unknown(
+    'no JavaVersion.VERSION_ in android/app/build.gradle(.kts)',
+  );
+}
+
 const flutterChannels = {'stable', 'beta', 'master', 'main'};
 
 /// The version an fvm SDK really is, e.g. 3.50.0 for the "stable" channel.

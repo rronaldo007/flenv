@@ -1,0 +1,116 @@
+import 'dart:io';
+
+import 'create.dart';
+import 'host.dart';
+import 'link.dart';
+
+abstract class Console {
+  bool get interactive;
+  void say(String line);
+  String? ask(String question);
+}
+
+class TerminalConsole implements Console {
+  @override
+  bool get interactive => stdin.hasTerminal && stdout.hasTerminal;
+
+  @override
+  void say(String line) => stdout.writeln(line);
+
+  @override
+  String? ask(String question) {
+    stdout.write(question);
+    return stdin.readLineSync();
+  }
+}
+
+abstract class PackageInstaller {
+  /// The command that installs [package] here, or null when it cannot.
+  List<String>? commandFor(String package);
+
+  Future<int> run(List<String> command);
+}
+
+class AptInstaller implements PackageInstaller {
+  @override
+  List<String>? commandFor(String package) {
+    final ProcessResult policy;
+    try {
+      policy = Process.runSync('apt-cache', ['policy', package]);
+    } on ProcessException {
+      return null;
+    }
+    final candidate = RegExp(r'Candidate:\s*(\S+)')
+        .firstMatch('${policy.stdout}')
+        ?.group(1);
+    if (policy.exitCode != 0 || candidate == null || candidate == '(none)') {
+      return null;
+    }
+    return ['sudo', 'apt', 'install', package];
+  }
+
+  @override
+  Future<int> run(List<String> command) async {
+    final process = await Process.start(
+      command.first,
+      command.sublist(1),
+      mode: ProcessStartMode.inheritStdio,
+    );
+    return process.exitCode;
+  }
+}
+
+/// [create], asking instead of failing when a terminal is there to answer.
+Future<CreateResult> createInteractively({
+  required String projectRoot,
+  required Host host,
+  required Console console,
+  required PackageInstaller installer,
+  String? flutter,
+  int? java,
+  List<String> jdkRoots = linuxJdkRoots,
+}) async {
+  var chosenJava = java;
+  for (var round = 0; round < 3; round++) {
+    try {
+      return create(
+        projectRoot: projectRoot,
+        host: host,
+        flutter: flutter,
+        java: chosenJava,
+        jdkRoots: jdkRoots,
+      );
+    } on UndecidedJava catch (e) {
+      if (!console.interactive) rethrow;
+      console.say('flenv: $e');
+      final answer =
+          console.ask('Java version to use [${e.suggestion}]: ')?.trim() ?? '';
+      final major = answer.isEmpty ? e.suggestion : int.tryParse(answer);
+      if (major == null) {
+        throw CreateException('"$answer" is not a Java major version');
+      }
+      chosenJava = major;
+    } on MissingJdk catch (e) {
+      if (!console.interactive) rethrow;
+      final command = installer.commandFor(jdkPackage(e.major));
+      if (command == null) rethrow;
+      final shown = command.join(' ');
+      console.say('flenv: $e');
+      final answer =
+          console.ask('Run "$shown" now? [y/N] ')?.trim().toLowerCase() ?? '';
+      if (answer != 'y' && answer != 'yes') rethrow;
+      final code = await installer.run(command);
+      if (code != 0) {
+        throw CreateException('"$shown" failed with exit code $code');
+      }
+      final search = searchJdk(e.major, host, jdkRoots);
+      if (search.jdk == null) {
+        throw CreateException(
+          '"$shown" finished, but '
+          '${missingJdkMessage(e.major, search, jdkRoots)}',
+        );
+      }
+    }
+  }
+  throw CreateException('flenv stopped after three answers');
+}

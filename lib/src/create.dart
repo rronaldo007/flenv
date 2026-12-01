@@ -19,6 +19,20 @@ class CreateException implements Exception {
   String toString() => message;
 }
 
+/// flenv cannot deduce the Java version; [suggestion] is the one to offer.
+class UndecidedJava extends CreateException {
+  UndecidedJava(super.message, {required this.suggestion});
+
+  final int suggestion;
+}
+
+/// The wanted Java version has no JDK on this machine.
+class MissingJdk extends CreateException {
+  MissingJdk(super.message, {required this.major});
+
+  final int major;
+}
+
 class CreateResult {
   CreateResult({
     required this.env,
@@ -79,6 +93,13 @@ CreateResult create({
   }
 
   final flutterSdk = _flutterSdk(env.flutter, host);
+  final search = searchJdk(env.java, host, jdkRoots);
+  if (search.jdk == null) {
+    throw MissingJdk(
+      missingJdkMessage(env.java, search, jdkRoots),
+      major: env.java,
+    );
+  }
   if (written != null) {
     envFile.writeAsStringSync('flutter: ${env.flutter}\njava: ${env.java}\n');
   }
@@ -169,7 +190,13 @@ int _javaFromGradle(String projectRoot, List<String> reasons) {
     case (_, Unknown(:final reason)):
       why = reason;
   }
-  throw CreateException(
-    'cannot choose a Java version ($why). Pass --java <major>, e.g. --java 17',
+  final suggestion = switch (compileTargetJava(projectRoot)) {
+    Known(:final value) => value,
+    Unknown() => 17,
+  };
+  throw UndecidedJava(
+    'cannot choose a Java version ($why). '
+    'Pass --java <major>, e.g. --java $suggestion',
+    suggestion: suggestion,
   );
 }

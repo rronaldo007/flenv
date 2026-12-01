@@ -194,6 +194,32 @@ my_flutter_app/
 To remove flenv from a project, delete the `.flenv/` folder, `flutter-env.yaml` and the
 `org.gradle.java.home` line of `android/gradle.properties`.
 
+## When flenv asks you something
+
+In a terminal, `flenv create` asks instead of failing:
+
+- when it cannot deduce the Java version (a Gradle or plugin version it does not know, a
+  version catalog), it proposes the version the project compiles to:
+
+  ```
+  Java version to use [17]:
+  ```
+
+  Press Enter to accept, or type another major version.
+- when the JDK is missing, it shows the exact command and runs it only if you answer yes
+  (the default is no):
+
+  ```
+  flenv: only a Java 17 runtime is installed (/usr/lib/jvm/java-17-openjdk-amd64), without a compiler; install the JDK: sudo apt install openjdk-17-jdk
+  Run "sudo apt install openjdk-17-jdk" now? [y/N]
+  ```
+
+  Then it checks that the JDK really has its compiler before going on.
+
+Nothing is written to the project until the JDK is there. Without a terminal (CI, scripts),
+nothing is asked: flenv stops with the message, and you pass `--java` or install the JDK
+yourself.
+
 ## When flenv stops or warns
 
 | Message                                              | What to do                                    |
@@ -206,8 +232,9 @@ To remove flenv from a project, delete the `.flenv/` folder, `flutter-env.yaml` 
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
 
-flenv never downloads anything and never guesses: when it is not sure, it stops and tells
-you what to run. How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
+flenv never downloads anything by itself and never guesses: when it is not sure, it asks or
+stops, and a JDK is installed only through the `apt` command it shows you, after your yes.
+How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
 
 ## Limits
 
