@@ -75,6 +75,9 @@ Future<void> _create(String projectRoot, String? flutter, int? java) async {
   for (final warning in result.warnings) {
     stdout.writeln('warning: $warning');
   }
+  for (final recommendation in result.recommendations) {
+    stdout.writeln('recommendation: $recommendation');
+  }
   if (result.changed.isEmpty) {
     stdout.writeln('already set up, nothing changed');
   } else {

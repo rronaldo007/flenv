@@ -8,6 +8,7 @@ import 'finding.dart';
 import 'host.dart';
 import 'link.dart';
 import 'project_versions.dart';
+import 'recommendations.dart' as advice;
 import 'safe_write.dart';
 import 'tables.dart';
 
@@ -40,6 +41,7 @@ class CreateResult {
     required this.link,
     required this.activateChanged,
     required this.warnings,
+    this.recommendations = const [],
     this.written,
   });
 
@@ -47,6 +49,9 @@ class CreateResult {
   final LinkResult link;
   final bool activateChanged;
   final List<String> warnings;
+
+  /// Changes that prevent the next build failure, for the declared Flutter.
+  final List<String> recommendations;
 
   /// Why each value was chosen, when flutter-env.yaml was written by this run.
   final List<String>? written;
@@ -134,6 +139,12 @@ CreateResult create({
       if (!Directory(flutterSdk).existsSync())
         'Flutter ${env.flutter} is not installed: run "fvm install ${env.flutter}"',
     ],
+    recommendations: advice.recommendations(
+      projectRoot: root,
+      env: env,
+      host: host,
+      flutterSdk: flutterSdk,
+    ),
     written: written,
   );
 }

@@ -178,6 +178,44 @@ Finding<Version> bundledDartVersion(String flutterVersion, Host host) {
   }
 }
 
+final _kgpPluginId = RegExp(
+  r"""id\s+(['"])org\.jetbrains\.kotlin\.android\1\s+version\s+(['"])([^'"]*)\2""",
+);
+final _kgpPluginIdKts = RegExp(
+  r'id\(\s*"org\.jetbrains\.kotlin\.android"\s*\)\s+version\s+"([^"]*)"',
+);
+final _kotlinVersionExt = RegExp(
+  r"""ext\.kotlin_version\s*=\s*(['"])([^'"]*)\1""",
+);
+
+/// The Kotlin Gradle plugin version, from the plugins block or the older
+/// `ext.kotlin_version`.
+Finding<Version> kotlinPluginVersion(String projectRoot) {
+  for (final (relative, pattern, group) in [
+    (_settingsGradle, _kgpPluginId, 3),
+    (_settingsGradleKts, _kgpPluginIdKts, 1),
+    (_rootBuildGradle, _kotlinVersionExt, 2),
+  ]) {
+    if (!_projectFile(projectRoot, relative).existsSync()) continue;
+    switch (_readProjectFile(projectRoot, relative)) {
+      case Unknown(:final reason):
+        return Unknown(reason);
+      case Known(:final value):
+        final match = _uncommentedLines(value)
+            .map(pattern.firstMatch)
+            .whereType<RegExpMatch>()
+            .firstOrNull;
+        if (match == null) continue;
+        try {
+          return Known(Version.parse(match.group(group)!), origin: relative);
+        } on FormatException {
+          return Unknown('Kotlin plugin version in $relative is not readable');
+        }
+    }
+  }
+  return const Unknown('no Kotlin Gradle plugin in android/');
+}
+
 final _javaVersionConstant = RegExp(r'JavaVersion\.VERSION_(?:1_)?(\d+)');
 
 /// The Java version the app module compiles to, e.g. 17 for

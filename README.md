@@ -84,6 +84,20 @@ git commit -m "Pin the toolchain with flenv"
 
 Running `flenv create` again changes nothing and says `already set up, nothing changed`.
 
+It may also print `recommendation:` lines: problems your next build would hit, each with the
+file to change. They are measured against the Flutter version the project declares, never your
+global one. For Gradle, the Android Gradle Plugin and Kotlin, flenv reads the minimum versions
+in that Flutter SDK itself (`DependencyVersionChecker.kt`), so a Flutter 3.7 project is never
+told to upgrade to something only Flutter 3.50 needs:
+
+```
+recommendation: Flutter 3.50.0 will soon drop Gradle 9.3.1: upgrade it to 9.5.0 or newer in android/gradle/wrapper/gradle-wrapper.properties
+```
+
+It also checks that the Dart shipped with the declared Flutter satisfies `environment.sdk` in
+`pubspec.yaml`, and that `flutter-env.yaml` does not give Java an older version than the one
+the app compiles to.
+
 ## 3. Activate it (in each new terminal)
 
 ```sh
