@@ -1,3 +1,7 @@
+## 0.2.1
+
+- Declare the `flenv` executable, so that `dart pub global activate` creates the `flenv` command.
+
 ## 0.2.0
 
 - `source .flenv/bin/activate` and `deactivate`: the project's Flutter, Dart and Java in the terminal, with a `(flenv)` prompt.
