@@ -59,6 +59,7 @@ CreateResult create({
   final envFile = File(p.join(root, envFileName));
   final FlutterEnv env;
   List<String>? written;
+  final notes = <String>[];
   if (envFile.existsSync()) {
     if (flutter != null || java != null) {
       throw CreateException(
@@ -68,7 +69,8 @@ CreateResult create({
     env = FlutterEnv.load(root);
   } else {
     final reasons = <String>[];
-    final flutterVersion = flutter ?? _flutterFromFvm(root, reasons);
+    final flutterVersion =
+        flutter ?? _flutterFromFvm(root, host, reasons, notes);
     if (flutter != null) reasons.add('flutter $flutter: given');
     final javaVersion = java ?? _javaFromGradle(root, reasons);
     if (java != null) reasons.add('java $java: given');
@@ -95,6 +97,7 @@ CreateResult create({
     link: linked,
     activateChanged: activateChanged,
     warnings: [
+      ...notes,
       ...linked.warnings,
       if (!Directory(flutterSdk).existsSync())
         'Flutter ${env.flutter} is not installed: run "fvm install ${env.flutter}"',
@@ -114,8 +117,29 @@ String _flutterSdk(String version, Host host) {
   return sdk;
 }
 
-String _flutterFromFvm(String projectRoot, List<String> reasons) {
+String _flutterFromFvm(
+  String projectRoot,
+  Host host,
+  List<String> reasons,
+  List<String> notes,
+) {
   switch (fvmFlutterVersion(projectRoot)) {
+    case Known(:final value, :final origin)
+        when flutterChannels.contains(value):
+      switch (installedFlutterVersion(value, host)) {
+        case Known(value: final version):
+          reasons.add('flutter $version: from $origin ("$value" today)');
+          notes.add(
+            '$origin says "$value", which moves with each Flutter release; '
+            'pin it: fvm use $version',
+          );
+          return version;
+        case Unknown(:final reason):
+          throw CreateException(
+            '$origin says "$value" but flenv cannot tell which version it is '
+            '($reason). Run "fvm install $value", or pass --flutter <version>',
+          );
+      }
     case Known(:final value, :final origin):
       reasons.add('flutter $value: from $origin');
       return value;

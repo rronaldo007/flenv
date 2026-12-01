@@ -169,6 +169,51 @@ void main() {
     expect(result.written, ['flutter 3.10.6: given', 'java 17: given']);
   });
 
+  group('a channel in .fvmrc', () {
+    void channel(String name) =>
+        File(p.join(project, '.fvmrc'))
+            .writeAsStringSync('{\n  "flutter": "$name"\n}');
+
+    test('refuses a channel that fvm has not installed', () {
+      channel('stable');
+      expect(
+        () => run(java: 11),
+        throwsA(
+          isA<CreateException>().having(
+            (e) => e.message,
+            'message',
+            contains('fvm install stable'),
+          ),
+        ),
+      );
+      expect(envFile().existsSync(), isFalse);
+    });
+
+    test('writes the real version of stable and recommends pinning it', () {
+      channel('stable');
+      File(
+          p.join(
+            host.fvmVersionsDir,
+            'stable',
+            'bin',
+            'cache',
+            'flutter.version.json',
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"frameworkVersion": "3.50.0"}');
+
+      final result = run(java: 11);
+
+      expect(envFile().readAsStringSync(), 'flutter: 3.50.0\njava: 11\n');
+      expect(
+        result.written!.first,
+        'flutter 3.50.0: from .fvmrc ("stable" today)',
+      );
+      expect(result.warnings, contains(contains('fvm use 3.50.0')));
+    });
+  });
+
   group('javaForProject', () {
     Finding<int> pick(String gradle, String agp) =>
         javaForProject(gradle: Version.parse(gradle), agp: Version.parse(agp));

@@ -178,6 +178,36 @@ Finding<Version> bundledDartVersion(String flutterVersion, Host host) {
   }
 }
 
+const flutterChannels = {'stable', 'beta', 'master', 'main'};
+
+/// The version an fvm SDK really is, e.g. 3.50.0 for the "stable" channel.
+Finding<String> installedFlutterVersion(String name, Host host) {
+  final versionsDir = p.normalize(p.absolute(host.fvmVersionsDir));
+  final sdkDir = p.normalize(p.join(versionsDir, name));
+  if (name.trim().isEmpty || !p.isWithin(versionsDir, sdkDir)) {
+    return Unknown(
+      '"$name" does not name a directory inside ${host.fvmVersionsDir}',
+    );
+  }
+  final json = File(p.join(sdkDir, 'bin', 'cache', 'flutter.version.json'));
+  if (json.existsSync()) {
+    try {
+      final document = jsonDecode(json.readAsStringSync());
+      final version = document is Map ? document['frameworkVersion'] : null;
+      if (version is String && version.trim().isNotEmpty) {
+        return Known(version.trim(), origin: json.path);
+      }
+    } on FormatException {
+      return Unknown('${json.path} is not valid JSON');
+    }
+  }
+  final plain = File(p.join(sdkDir, 'version'));
+  if (plain.existsSync() && plain.readAsStringSync().trim().isNotEmpty) {
+    return Known(plain.readAsStringSync().trim(), origin: plain.path);
+  }
+  return Unknown('Flutter "$name" is not installed by fvm');
+}
+
 Finding<String> fvmFlutterVersion(String projectRoot) {
   if (_projectFile(projectRoot, _fvmrc).existsSync()) {
     return _jsonStringField(projectRoot, _fvmrc, 'flutter');
