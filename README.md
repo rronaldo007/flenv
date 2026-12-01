@@ -200,7 +200,8 @@ To remove flenv from a project, delete the `.flenv/` folder, `flutter-env.yaml` 
 |------------------------------------------------------|-----------------------------------------------|
 | `cannot tell the Flutter version`                    | `fvm use <version>`, or `flenv create --flutter 3.7.12` |
 | `cannot choose a Java version`                       | `flenv create --java 17`                      |
-| `no Java 11 found`                                   | `sudo apt install openjdk-11-jdk`             |
+| `no Java 11 JDK found`                               | `sudo apt install openjdk-11-jdk`             |
+| `only a Java 17 runtime is installed`                | `sudo apt install openjdk-17-jdk` (a runtime has no compiler) |
 | `Flutter 3.7.12 is not installed`                    | `fvm install 3.7.12`                          |
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |

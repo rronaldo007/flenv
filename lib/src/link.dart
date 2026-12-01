@@ -42,11 +42,10 @@ LinkResult link({
       'android/gradle.properties not found: not a Flutter Android project',
     );
   }
-  final jdk = findJdk(env.java, host, jdkRoots);
+  final search = searchJdk(env.java, host, jdkRoots);
+  final jdk = search.jdk;
   if (jdk == null) {
-    throw LinkException(
-      'no Java ${env.java} found in ${jdkRoots.join(', ')}; install it, e.g. sudo apt install openjdk-${env.java}-jdk',
-    );
+    throw LinkException(missingJdkMessage(env.java, search, jdkRoots));
   }
 
   final changed = <String>[];
@@ -60,7 +59,27 @@ LinkResult link({
   );
 }
 
-String? findJdk(int major, Host host, List<String> roots) {
+class JdkSearch {
+  const JdkSearch({this.jdk, this.runtimeOnly});
+
+  final String? jdk;
+
+  /// A home of the wanted version that can run Java but has no compiler.
+  final String? runtimeOnly;
+}
+
+String jdkPackage(int major) => 'openjdk-$major-jdk';
+
+String missingJdkMessage(int major, JdkSearch search, List<String> roots) {
+  final install = 'sudo apt install ${jdkPackage(major)}';
+  if (search.runtimeOnly != null) {
+    return 'only a Java $major runtime is installed (${search.runtimeOnly}), '
+        'without a compiler; install the JDK: $install';
+  }
+  return 'no Java $major JDK found in ${roots.join(', ')}; install it: $install';
+}
+
+JdkSearch searchJdk(int major, Host host, List<String> roots) {
   final candidates = <String>[];
   for (final root in roots) {
     final dir = Directory(root);
@@ -70,11 +89,19 @@ String? findJdk(int major, Host host, List<String> roots) {
     candidates.addAll(entries.whereType<Directory>().map((e) => e.path));
     candidates.addAll(entries.whereType<Link>().map((e) => e.path));
   }
+  String? runtimeOnly;
   for (final home in candidates) {
-    if (host.javaMajor(home) == major) return home;
+    if (host.javaMajor(home) != major) continue;
+    if (File(p.join(home, 'bin', 'javac')).existsSync()) {
+      return JdkSearch(jdk: home);
+    }
+    runtimeOnly ??= home;
   }
-  return null;
+  return JdkSearch(runtimeOnly: runtimeOnly);
 }
+
+String? findJdk(int major, Host host, List<String> roots) =>
+    searchJdk(major, host, roots).jdk;
 
 List<String> strongerJavaSources(Host host) {
   final warnings = <String>[];

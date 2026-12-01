@@ -22,7 +22,7 @@ void main() {
     jdkRoot = p.join(sandbox.path, 'jvm');
     final majors = <String, int>{};
     for (final (name, major) in [('jdk11', 11), ('jdk17', 17), ('jdk21', 21)]) {
-      Directory(p.join(jdkRoot, name, 'bin')).createSync(recursive: true);
+      File(p.join(jdkRoot, name, 'bin', 'javac')).createSync(recursive: true);
       majors[p.join(jdkRoot, name)] = major;
     }
     host = Host(

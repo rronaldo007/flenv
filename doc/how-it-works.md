@@ -52,7 +52,10 @@ Flutter tools sources), which the `android/gradle.properties` line overrides.
   with `(flenv)`, and defines `deactivate`, which restores all of them. Like a venv, it holds
   absolute paths of this machine, which is why `.flenv/` is never committed.
 
-The JDK is chosen by running each candidate's `bin/java -version`, never by its folder name.
+The JDK is chosen by running each candidate's `bin/java -version`, never by its folder name,
+and it must have `bin/javac`. A Java runtime without a compiler (on Ubuntu, `openjdk-17-jre`
+without `openjdk-17-jdk`) runs Gradle but fails the build with `does not provide the required
+capabilities: [JAVA_COMPILER]`, so flenv refuses it and names the JDK package to install.
 
 ## Tested
 

@@ -41,7 +41,7 @@ void main() {
       'java-17-misnamed',
       'java-21-openjdk-amd64',
     ]) {
-      Directory(p.join(jdkRoot, name, 'bin')).createSync(recursive: true);
+      File(p.join(jdkRoot, name, 'bin', 'javac')).createSync(recursive: true);
     }
     Link(p.join(jdkRoot, 'java-1.11.0-openjdk-amd64'))
         .createSync(p.join(jdkRoot, 'java-11-openjdk-amd64'));
@@ -65,6 +65,30 @@ void main() {
       () =>
           link(projectRoot: project, env: env, host: host, jdkRoots: [jdkRoot]),
       throwsA(isA<LinkException>()),
+    );
+  });
+
+  test('skips a runtime without javac and says so', () {
+    File(p.join(jdkRoot, 'java-17-misnamed', 'bin', 'javac')).deleteSync();
+    expect(
+      File(p.join(jdkRoot, 'java-21-openjdk-amd64', 'bin', 'javac'))
+          .existsSync(),
+      isTrue,
+    );
+    final search = searchJdk(21, host, [jdkRoot]);
+    expect(search.jdk, p.join(jdkRoot, 'java-21-openjdk-amd64'));
+
+    File(p.join(jdkRoot, 'java-21-openjdk-amd64', 'bin', 'javac')).deleteSync();
+    final none = searchJdk(21, host, [jdkRoot]);
+    expect(none.jdk, isNull);
+    expect(none.runtimeOnly, p.join(jdkRoot, 'java-17-misnamed'));
+    expect(
+      missingJdkMessage(21, none, [jdkRoot]),
+      contains('runtime is installed'),
+    );
+    expect(
+      missingJdkMessage(21, none, [jdkRoot]),
+      contains('sudo apt install openjdk-21-jdk'),
     );
   });
 
