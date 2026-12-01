@@ -64,7 +64,7 @@ void main() {
       expect(
         androidGradlePluginVersion(root),
         isUnknown(
-          'neither android/build.gradle nor android/settings.gradle was found',
+          'neither android/build.gradle(.kts) nor android/settings.gradle(.kts) was found',
         ),
       );
     });
@@ -192,35 +192,36 @@ void main() {
       );
     });
 
-    test('project in Kotlin DSL only', () {
-      final root = copyFixture();
-      for (final groovy in [
-        'android/build.gradle',
-        'android/settings.gradle',
-        'android/app/build.gradle',
-      ]) {
-        projectFile(root, groovy).deleteSync();
-      }
+    test('Kotlin DSL whose plugin version comes from a version catalog', () {
+      final root = support.copyFixture('template_kts', tempDir().path);
+      final settings = writeFile(
+        root,
+        'android/settings.gradle.kts',
+        'plugins {\n'
+            '    alias(libs.plugins.android.application) apply false\n'
+            '}\n',
+      );
+      expect(settings.readAsStringSync(), contains('alias(libs.plugins'));
+
+      expect(
+        androidGradlePluginVersion(root),
+        isUnknown(contains('version catalog')),
+      );
+    });
+
+    test('Kotlin DSL with the plugin version in a variable', () {
+      final root = support.copyFixture('template_kts', tempDir().path);
       writeFile(
         root,
         'android/settings.gradle.kts',
         'plugins {\n'
-            '    id("com.android.application") version "8.1.0" apply false\n'
+            '    id("com.android.application") version "\$agpVersion" apply false\n'
             '}\n',
       );
-      writeFile(root, 'android/build.gradle.kts', 'allprojects {}\n');
-      writeFile(root, 'android/app/build.gradle.kts', 'android {}\n');
-      final scripts = Directory(p.join(root, 'android'))
-          .listSync(recursive: true)
-          .whereType<File>()
-          .map((f) => p.basename(f.path))
-          .where((name) => name.contains('.gradle'));
-      expect(scripts, isNotEmpty);
-      expect(scripts, everyElement(endsWith('.gradle.kts')));
 
       expect(
         androidGradlePluginVersion(root),
-        isUnknown('Kotlin DSL is not supported yet'),
+        isUnknown(contains('is a variable')),
       );
     });
 
@@ -325,6 +326,41 @@ void main() {
       expect(
         fvmFlutterVersion(root),
         isUnknown('.fvmrc has no "flutter" string'),
+      );
+    });
+  });
+
+  group('Kotlin DSL', () {
+    test('Flutter 3.50 template: settings.gradle.kts and wrapper', () {
+      final root = support.copyFixture('template_kts', tempDir().path);
+      expect(
+        projectFile(root, 'android/settings.gradle').existsSync(),
+        isFalse,
+      );
+
+      expect(
+        androidGradlePluginVersion(root),
+        isKnown(Version(9, 3, 1), 'android/settings.gradle.kts'),
+      );
+      expect(gradleWrapperVersion(root), isKnown(Version(9, 5, 0), wrapper));
+    });
+
+    test('older Kotlin DSL: classpath in build.gradle.kts', () {
+      final root = support.copyFixture('template_kts', tempDir().path);
+      projectFile(root, 'android/settings.gradle.kts').deleteSync();
+      writeFile(
+        root,
+        'android/build.gradle.kts',
+        'buildscript {\n'
+            '    dependencies {\n'
+            '        classpath("com.android.tools.build:gradle:8.1.0")\n'
+            '    }\n'
+            '}\n',
+      );
+
+      expect(
+        androidGradlePluginVersion(root),
+        isKnown(Version(8, 1, 0), 'android/build.gradle.kts'),
       );
     });
   });
