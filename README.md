@@ -1,88 +1,202 @@
 # flenv
 
-Like Python's `venv`, for the toolchain of a Flutter project.
+Like Python's `venv`, for the toolchain of a Flutter project: the Flutter SDK, Dart, and the
+Java that runs Gradle.
+
+```
+$ flenv create                     # once per project, like: python -m venv .venv
+$ source .flenv/bin/activate
+(flenv) $ flutter --version        # Flutter 3.7.12, the project's version
+(flenv) $ java -version            # 11, the project's Java
+(flenv) $ deactivate
+$
+```
+
+## 1. Install flenv (once per machine)
+
+You need:
+
+- [fvm](https://fvm.app), which installs the Flutter versions;
+- a recent Flutter as your global SDK, 3.47 or newer (it brings Dart 3.13 or newer).
+  `dart --version` should print 3.13 or more;
+- the JDK your projects need, for example `sudo apt install openjdk-11-jdk`.
+
+Install flenv with that global `dart`:
 
 ```sh
 dart pub global activate --source git https://github.com/rronaldo007/flenv
+```
+
+If `flenv` is not found afterwards, add the pub folder to your `PATH` in `~/.zshrc` or
+`~/.bashrc`, then open a new terminal:
+
+```sh
+export PATH="$PATH:$HOME/.pub-cache/bin"
+```
+
+Check it:
+
+```sh
+flenv --help
+```
+
+## 2. Set up a project (once per project)
+
+Go to the project and pin its Flutter version with fvm, if it is not done yet. This writes
+`.fvmrc`, which flenv reads:
+
+```sh
 cd my_flutter_app
+fvm use 3.7.12
+```
+
+Then create the environment:
+
+```sh
 flenv create
-fvm flutter run
 ```
 
-No activate step: Gradle finds the project's Java through `android/gradle.properties`.
-
-## What `flenv create` does
-
-The first time, it writes `flutter-env.yaml`, the project's toolchain. Commit it, like a
-`requirements.txt`:
-
-```yaml
-flutter: 3.7.12
-java: 11
 ```
-
-Then, every time (and for anyone who clones the project), it links `.flenv/java` to a matching
-JDK installed on the machine and points Gradle at it. `.flenv/` is git-ignored, like `.venv/`.
-
-```
-$ flenv create
 flutter 3.7.12: from .fvmrc
 java 11: Gradle 7.0.2 runs on Java 16 at most, Android Gradle Plugin 7.0.1 needs Java 11 or newer
 java 11: .flenv/java -> /usr/lib/jvm/java-11-openjdk-amd64
-changed: flutter-env.yaml, .flenv/java, android/gradle.properties, .gitignore
+changed: flutter-env.yaml, .flenv/java, android/gradle.properties, .gitignore, .flenv/bin/activate
 commit: flutter-env.yaml, android/gradle.properties, .gitignore
+activate: source .flenv/bin/activate
 ```
 
-Run it again and it says `already set up, nothing changed`.
+Line by line:
 
-| Python                  | flenv                         |
-|-------------------------|-------------------------------|
-| `requirements.txt`      | `flutter-env.yaml`, committed |
-| `.venv/`                | `.flenv/`, git-ignored        |
-| `python -m venv .venv`  | `flenv create`                |
+1. the Flutter version, read from `.fvmrc`;
+2. the Java version, and why: the highest LTS that the project's Gradle and Android Gradle
+   Plugin both accept;
+3. the JDK found on this machine for that version;
+4. every file it wrote;
+5. the files to commit, so that the next person gets the same environment;
+6. how to activate it.
 
-## When flenv asks you something
+Commit those files:
 
-- It cannot tell the Flutter version: run `fvm use <version>` in the project, or
-  `flenv create --flutter 3.7.12`.
-- It cannot choose a Java version (a Gradle or plugin version it does not know yet):
-  `flenv create --java 17`.
-- The JDK is not installed: it prints the command, for example
-  `sudo apt install openjdk-11-jdk`.
-
-flenv never downloads anything and never guesses. An existing `flutter-env.yaml` is never
-rewritten: edit it by hand, then run `flenv create` again.
-
-## Why
-
-Old Flutter projects break on new machines long before your code is compiled:
-
-```
-Unsupported class file major version 65
+```sh
+git add flutter-env.yaml android/gradle.properties .gitignore
+git commit -m "Pin the toolchain with flenv"
 ```
 
-Here Gradle 7.0.2 was started with Java 21, and it only runs on Java 16 or older. The usual
-fixes are global (switch the system Java, edit `~/.gradle/gradle.properties`) and break your
-other projects. flenv keeps the fix inside the project, with a relative path that works on
-every machine. Details and test results: [doc/how-it-works.md](doc/how-it-works.md).
+Running `flenv create` again changes nothing and says `already set up, nothing changed`.
 
-## Requirements
+## 3. Activate it (in each new terminal)
 
-- Dart 3.13 or newer, i.e. Flutter 3.47 or newer as your global SDK (tested with Dart 3.14,
-  Flutter 3.50). Install flenv with that global `dart`, not with the project's: inside a
-  Flutter 3.7 project, `fvm dart` is Dart 2.19. Make sure `~/.pub-cache/bin` is on your `PATH`,
-  as `dart pub global activate` reminds you.
-- [fvm](https://fvm.app) for the Flutter SDK itself.
-- Linux for now: JDKs are looked up in `/usr/lib/jvm`.
+```sh
+source .flenv/bin/activate
+```
+
+The prompt starts with `(flenv)`. In this terminal, `flutter`, `dart` and `java` are now the
+project's, and `JAVA_HOME` points to the project's JDK:
+
+```
+(flenv) $ flutter --version
+Flutter 3.7.12 • channel stable • https://github.com/flutter/flutter.git
+(flenv) $ dart --version
+Dart SDK version: 2.19.6 (stable) (Tue Mar 28 13:41:04 2023 +0000) on "linux_x64"
+(flenv) $ java -version
+openjdk version "11.0.33.1" 2026-11-17
+```
+
+To leave it:
+
+```sh
+deactivate
+```
+
+Everything comes back as it was: your global Flutter, your system Java, your prompt.
+
+If a Python virtual environment is active, deactivate it first: both use the `deactivate`
+command. Set `FLENV_DISABLE_PROMPT=1` if you do not want the `(flenv)` prefix.
+
+## 4. Run and build
+
+In an activated terminal:
+
+```sh
+flutter run
+flutter build apk
+```
+
+Android Studio does not need any activation. Point it at the project's Flutter once
+(Settings > Languages & Frameworks > Flutter > Flutter SDK path, for example
+`~/fvm/versions/3.7.12`), then press Run. Gradle reads the Java from
+`android/gradle.properties` on its own. (Checking this end to end in Android Studio is in
+progress.)
+
+## Someone clones the project
+
+`flutter-env.yaml` is already committed, so they only rebuild the local part:
+
+```sh
+git clone <your project>
+cd <your project>
+fvm install
+flenv create
+source .flenv/bin/activate
+```
+
+`flenv create` reads the committed `flutter-env.yaml`, links their own JDK and writes nothing
+they need to commit.
+
+## Change a version
+
+Edit `flutter-env.yaml`, for example `java: 17`, then run `flenv create` again and activate
+again. flenv never rewrites an existing `flutter-env.yaml` by itself.
+
+## What flenv creates
+
+```
+my_flutter_app/
+├── flutter-env.yaml            committed: flutter and java versions
+├── android/gradle.properties   committed: org.gradle.java.home=../.flenv/java
+├── .gitignore                  committed: .flenv/
+└── .flenv/                     never committed, rebuilt on each machine
+    ├── java -> /usr/lib/jvm/java-11-openjdk-amd64
+    └── bin/activate
+```
+
+| Python                   | flenv                          |
+|--------------------------|--------------------------------|
+| `requirements.txt`       | `flutter-env.yaml`             |
+| `.venv/`                 | `.flenv/`                      |
+| `python -m venv .venv`   | `flenv create`                 |
+| `source .venv/bin/activate` | `source .flenv/bin/activate` |
+| `deactivate`             | `deactivate`                   |
+
+To remove flenv from a project, delete the `.flenv/` folder, `flutter-env.yaml` and the
+`org.gradle.java.home` line of `android/gradle.properties`.
+
+## When flenv stops or warns
+
+| Message                                              | What to do                                    |
+|------------------------------------------------------|-----------------------------------------------|
+| `cannot tell the Flutter version`                    | `fvm use <version>`, or `flenv create --flutter 3.7.12` |
+| `cannot choose a Java version`                       | `flenv create --java 17`                      |
+| `no Java 11 found`                                   | `sudo apt install openjdk-11-jdk`             |
+| `Flutter 3.7.12 is not installed`                    | `fvm install 3.7.12`                          |
+| `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
+| `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
+
+flenv never downloads anything and never guesses: when it is not sure, it stops and tells
+you what to run. How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
+
+## Limits
+
+- Linux only for now: JDKs are looked up in `/usr/lib/jvm`.
+- bash and zsh for `activate`.
+- Groovy build scripts only (`*.gradle`), not Kotlin DSL (`*.gradle.kts`) yet.
 
 ## Roadmap
 
-- `flenv check`: a read-only report across the toolchain (Dart against `pubspec.yaml`, the
-  Java Gradle will really use and why, the Java range allowed by Gradle and the Android Gradle
-  Plugin), each problem with the command that fixes it.
-- More Gradle and plugin versions in the table, Kotlin, Android SDK components.
+- `flenv check`: a read-only report across the toolchain, each problem with the command that
+  fixes it.
+- More Gradle and plugin versions, Kotlin, Android SDK components.
 - macOS, then iOS.
-- A CI action that sets up the same environment from `flutter-env.yaml`.
 
 ## Development
 

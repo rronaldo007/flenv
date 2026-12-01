@@ -47,6 +47,10 @@ Flutter tools sources), which the `android/gradle.properties` line overrides.
 - `android/gradle.properties`: `org.gradle.java.home=../.flenv/java`, replacing any existing
   line instead of adding a second one.
 - `.gitignore`: `.flenv/` added once.
+- `.flenv/bin/activate`: a script to `source` in bash or zsh. It puts `.flenv/java/bin` and the
+  declared Flutter's `bin` (from fvm) first on `PATH`, sets `JAVA_HOME`, prefixes the prompt
+  with `(flenv)`, and defines `deactivate`, which restores all of them. Like a venv, it holds
+  absolute paths of this machine, which is why `.flenv/` is never committed.
 
 The JDK is chosen by running each candidate's `bin/java -version`, never by its folder name.
 
