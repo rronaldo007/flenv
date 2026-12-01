@@ -66,7 +66,12 @@ and Java 21 as the system default:
 | `../.flenv/java` line, link missing    | fails, `Java home supplied is invalid`           |
 | after `flenv create`                   | builds                                           |
 
-Android Studio runs the same `flutter run` command; checking it end to end is in progress.
+The same project was then run from Android Studio 2026.2.2, which starts the same `flutter run`:
+
+| Setup                                  | Result                                           |
+|----------------------------------------|--------------------------------------------------|
+| no `org.gradle.java.home`              | fails, `Unsupported class file major version 65` |
+| after `flenv create`                   | builds and runs on the emulator; the Gradle daemon runs on `.flenv/java` |
 
 Gradle caches compiled build scripts. A build that passed once can pass again with the wrong
 Java until a `.gradle` file changes, so each case above was run after editing the build

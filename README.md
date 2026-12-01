@@ -113,6 +113,30 @@ Everything comes back as it was: your global Flutter, your system Java, your pro
 If a Python virtual environment is active, deactivate it first: both use the `deactivate`
 command. Set `FLENV_DISABLE_PROMPT=1` if you do not want the `(flenv)` prefix.
 
+### With Starship
+
+If your prompt is [Starship](https://starship.rs), show flenv inside the Starship bar instead.
+`activate` exports `FLENV_PROJECT`, and Starship's `env_var` module displays it only while it is
+set. Add this to `~/.config/starship.toml`:
+
+```toml
+[env_var.FLENV_PROJECT]
+format = '[\(flenv\) ]($style)'
+style = "bold green"
+```
+
+The backslashes matter: in a Starship format, bare parentheses are a conditional group.
+
+With Starship's default prompt, that is enough. If your `starship.toml` has its own `format`,
+also put `${env_var.FLENV_PROJECT}` where you want it, for example next to `$python`.
+
+Then turn off flenv's own prefix, so that `(flenv)` is not shown twice, in `~/.zshrc` or
+`~/.bashrc`:
+
+```sh
+export FLENV_DISABLE_PROMPT=1
+```
+
 ## 4. Run and build
 
 In an activated terminal:
@@ -125,8 +149,7 @@ flutter build apk
 Android Studio does not need any activation. Point it at the project's Flutter once
 (Settings > Languages & Frameworks > Flutter > Flutter SDK path, for example
 `~/fvm/versions/3.7.12`), then press Run. Gradle reads the Java from
-`android/gradle.properties` on its own. (Checking this end to end in Android Studio is in
-progress.)
+`android/gradle.properties` on its own.
 
 ## Someone clones the project
 
