@@ -46,7 +46,13 @@ const gradleMaxJava = [
   JavaLimit('8.8.0', '8.10.0', 22, source: _gradleDocs),
   JavaLimit('8.10.0', '8.14.0', 23, source: _gradleDocs),
   JavaLimit('8.14.0', '9.1.0', 24, source: _gradleDocs),
-  JavaLimit('9.1.0', '9.4.0', 25, source: _gradleDocs),
+  JavaLimit(
+    '9.1.0',
+    '9.4.0',
+    25,
+    source: _gradleDocs,
+    proof: 'Gradle 9.3.1 built an app on Java 17 (2026-12-02)',
+  ),
   JavaLimit('9.4.0', '9.8.0', 26, source: _gradleDocs),
   JavaLimit('9.8.0', '9.10.0', 27, source: _gradleDocs),
 ];
@@ -54,7 +60,13 @@ const gradleMaxJava = [
 /// Lowest Java that can run each Gradle version.
 const gradleMinJava = [
   JavaLimit('7.0.0', '9.0.0', 8, source: _gradleDocs),
-  JavaLimit('9.0.0', '9.10.0', 17, source: _gradleDocs),
+  JavaLimit(
+    '9.0.0',
+    '9.10.0',
+    17,
+    source: _gradleDocs,
+    proof: 'Gradle 9.3.1 built an app on Java 17 (2026-12-02)',
+  ),
 ];
 
 /// Lowest Java each Android Gradle Plugin version needs.
@@ -66,7 +78,13 @@ const agpMinJava = [
     source: '$_agpNotes/agp-7-0-0-release-notes',
     proof: 'AGP 7.0.1 built with Java 11 (2026-12-01)',
   ),
-  JavaLimit('8.0.0', '9.6.0', 17, source: '$_agpNotes/agp-8-0-0-release-notes'),
+  JavaLimit(
+    '8.0.0',
+    '9.6.0',
+    17,
+    source: '$_agpNotes/agp-8-0-0-release-notes',
+    proof: 'AGP 9.1.1 built with Java 17 (2026-12-02)',
+  ),
 ];
 
 JavaLimit? _limitFor(List<JavaLimit> table, Version version) {
