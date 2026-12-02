@@ -107,7 +107,7 @@ CreateResult create({
     written = reasons;
   }
 
-  final flutterSdk = _flutterSdk(env.flutter, host);
+  final flutterSdk = flutterSdkDir(env.flutter, host);
   final search = searchJdk(env.java, host, jdkRoots);
   if (search.jdk == null) {
     throw MissingJdk(
@@ -149,7 +149,8 @@ CreateResult create({
   );
 }
 
-String _flutterSdk(String version, Host host) {
+/// The fvm folder of [version], refused when the name leaves the fvm folder.
+String flutterSdkDir(String version, Host host) {
   final versions = p.normalize(p.absolute(host.fvmVersionsDir));
   final sdk = p.normalize(p.join(versions, version));
   if (!p.isWithin(versions, sdk)) {

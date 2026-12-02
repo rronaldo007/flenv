@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:args/args.dart';
 import 'package:flenv/src/activate.dart';
+import 'package:flenv/src/check.dart';
 import 'package:flenv/src/create.dart';
 import 'package:flenv/src/env_file.dart';
 import 'package:flenv/src/host.dart';
@@ -10,10 +11,13 @@ import 'package:flenv/src/safe_write.dart';
 import 'package:flenv/src/session.dart';
 
 const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--project <dir>]
+       flenv check [--project <dir>]
 
-Sets up the project's toolchain environment. Writes flutter-env.yaml when it is
-missing (from .fvmrc and the Gradle files), links .flenv/java, and writes
-.flenv/bin/activate: run "source .flenv/bin/activate", leave with "deactivate".''';
+create  Sets up the project's toolchain environment. Writes flutter-env.yaml when
+        it is missing (from .fvmrc and the Gradle files), links .flenv/java, and
+        writes .flenv/bin/activate: "source .flenv/bin/activate", then "deactivate".
+check   Read-only report, one line per layer, with the command that fixes each
+        failure. Exits with 1 when something fails, so CI can use it.''';
 
 Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
@@ -32,8 +36,14 @@ Future<void> main(List<String> arguments) async {
     stdout.writeln(usage);
     return;
   }
-  if (options.rest.length != 1 || options.rest.single != 'create') {
+  if (options.rest.length != 1 ||
+      !const {'create', 'check'}.contains(options.rest.single)) {
     _fail(usage, 64);
+    return;
+  }
+  final projectRoot = Directory(options.option('project')!).absolute.path;
+  if (options.rest.single == 'check') {
+    _check(projectRoot);
     return;
   }
   final javaOption = options.option('java');
@@ -43,11 +53,7 @@ Future<void> main(List<String> arguments) async {
     return;
   }
   try {
-    await _create(
-      Directory(options.option('project')!).absolute.path,
-      options.option('flutter'),
-      java,
-    );
+    await _create(projectRoot, options.option('flutter'), java);
   } on CreateException catch (e) {
     _fail('error: $e', 1);
   } on EnvFileException catch (e) {
@@ -86,6 +92,19 @@ Future<void> _create(String projectRoot, String? flutter, int? java) async {
     if (toCommit.isNotEmpty) stdout.writeln('commit: ${toCommit.join(', ')}');
   }
   stdout.writeln('activate: source $activatePath');
+}
+
+void _check(String projectRoot) {
+  final report = check(projectRoot: projectRoot, host: Host.real());
+  for (final line in report.lines) {
+    stdout.writeln(
+      '${line.status.name.padRight(5)} ${line.layer.padRight(8)} ${line.detail}',
+    );
+    if (line.fix != null && line.status != Status.ok) {
+      stdout.writeln('${' ' * 15}fix: ${line.fix}');
+    }
+  }
+  if (!report.passed) exitCode = 1;
 }
 
 void _fail(String message, int code) {

@@ -165,6 +165,36 @@ Android Studio does not need any activation. Point it at the project's Flutter o
 `~/fvm/versions/3.7.12`), then press Run. Gradle reads the Java from
 `android/gradle.properties` on its own.
 
+## 5. Check it (any time, and in CI)
+
+```sh
+flenv check
+```
+
+```
+ok    flutter  3.7.12 installed by fvm
+ok    fvm      .fvmrc agrees: 3.7.12
+ok    dart     2.19.6 satisfies >=2.1.0 <3.0.0
+ok    java     11 -> /usr/lib/jvm/java-11-openjdk-amd64
+ok    gradle   runs on Java 11 from android/gradle.properties (.flenv/java)
+ok    window   Java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer
+```
+
+One line per layer, read-only: it never writes anything. Each failure comes with the command
+that fixes it:
+
+```
+fail  gradle   /home/you/.gradle/gradle.properties overrides the project: Gradle runs on /usr/lib/jvm/java-21-openjdk-amd64
+               fix: remove org.gradle.java.home from /home/you/.gradle/gradle.properties
+```
+
+- `ok`: fine. `warn` and `advice`: works today, worth fixing (for example a `.fvmrc` on the
+  moving `stable` channel, or a Gradle version the declared Flutter will soon drop).
+- `skip`: flenv could not read that layer (a version catalog, for example) and says so instead
+  of guessing.
+- `fail`: the build would break. `flenv check` then exits with code 1, so a CI step can run it
+  before building.
+
 ## Someone clones the project
 
 `flutter-env.yaml` is already committed, so they only rebuild the local part:
@@ -266,8 +296,6 @@ report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
-- `flenv check`: a read-only report across the toolchain, each problem with the command that
-  fixes it.
 - More Gradle and plugin versions, Kotlin, Android SDK components.
 - macOS, then iOS.
 

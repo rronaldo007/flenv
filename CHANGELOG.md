@@ -1,3 +1,7 @@
+## 0.4.0
+
+- `flenv check`: a read-only report, one line per layer (Flutter, fvm, Dart, Java, Gradle, the Java window of Gradle and the Android Gradle Plugin, advice), each failure with the command that fixes it. Exits with 1 when something fails.
+
 ## 0.3.0
 
 - Reads the Android Gradle Plugin version from Kotlin DSL scripts (`.kts`).
