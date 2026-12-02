@@ -371,7 +371,8 @@ before building it. Details, and how to report a vulnerability: [SECURITY.md](SE
   versions: a JDK package (Temurin, Zulu) installed in `/Library/Java/JavaVirtualMachines`
   is the safer route.
 - bash and zsh for `activate`.
-- Groovy build scripts only (`*.gradle`), not Kotlin DSL (`*.gradle.kts`) yet.
+- A Gradle version catalog (`libs.versions.toml`) is not read yet: `flenv check` skips that
+  layer and says so.
 
 ## Roadmap
 

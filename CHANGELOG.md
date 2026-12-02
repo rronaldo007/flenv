@@ -1,4 +1,4 @@
-## Unreleased
+## 0.5.0
 
 - `flenv check` adds a `packages` line: the packages locked in `pubspec.lock`, read from the pub cache, against the Dart and Flutter that `flutter-env.yaml` declares, naming the ones that do not fit.
 - Optional `emulator:` in `flutter-env.yaml` (AVD name, system image, device). `flenv check` warns when the system image or the AVD is missing and gives the commands; in a terminal, `flenv create` offers to create it and runs the SDK tools only after your yes.
