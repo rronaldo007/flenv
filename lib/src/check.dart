@@ -9,6 +9,7 @@ import 'host.dart';
 import 'java_resolution.dart';
 import 'java_resolver.dart';
 import 'link.dart';
+import 'packages.dart';
 import 'project_versions.dart';
 import 'recommendations.dart' as advice;
 import 'tables.dart';
@@ -60,6 +61,7 @@ CheckReport check({required String projectRoot, required Host host}) {
     _java(root, env, host),
     _gradle(root, env, host),
     _window(root, env),
+    packagesLine(root, env, host),
     for (final line in advice.recommendations(
       projectRoot: root,
       env: env,

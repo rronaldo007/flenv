@@ -21,6 +21,9 @@ flenv is often run on projects you just cloned, so it treats the project's files
 - **Installing a JDK.** flenv only offers `openjdk-<major>-jdk`, shows the exact command first,
   defaults to no, and runs `/usr/bin/sudo /usr/bin/apt` by absolute path. A tampered `PATH`
   cannot put a fake `sudo` in front of it.
+- **Locked packages.** `flenv check` uses the names and versions of `pubspec.lock` only to
+  find their `pubspec.yaml` in your pub cache. A name or a version of any other shape is
+  counted as not checked, so a lock file cannot make flenv read outside the cache.
 - **A committed `.flenv/`.** `flenv create` warns when `.flenv/` is tracked by git and always
   rewrites `.flenv/bin/activate` with its own content.
 

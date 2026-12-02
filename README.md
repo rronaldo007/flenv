@@ -178,6 +178,7 @@ ok    dart     2.19.6 satisfies >=2.1.0 <3.0.0
 ok    java     11 -> /usr/lib/jvm/java-11-openjdk-amd64
 ok    gradle   runs on Java 11 from android/gradle.properties (.flenv/java)
 ok    window   Java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer
+ok    packages 19 packages checked: all fit Dart 2.19.6 and Flutter 3.7.12; not checked: 3 sdk
 ```
 
 One line per layer, read-only: it never writes anything. Each failure comes with the command
@@ -194,6 +195,12 @@ fail  gradle   /home/you/.gradle/gradle.properties overrides the project: Gradle
   of guessing.
 - `fail`: the build would break. `flenv check` then exits with code 1, so a CI step can run it
   before building.
+
+The `packages` line reads `pubspec.lock` and your pub cache. It fails when the locked
+packages need another Dart or Flutter than the one `flutter-env.yaml` declares, and names
+them, direct dependencies first. Packages from git, a path or the Flutter SDK, and packages
+missing from the pub cache, are counted as not checked, never guessed. A channel such as
+`stable` is skipped: pin a version to check the packages.
 
 ## Someone clones the project
 

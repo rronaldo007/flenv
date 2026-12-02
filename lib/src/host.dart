@@ -31,6 +31,9 @@ class Host {
 
   String get gradleUserHome =>
       environment['GRADLE_USER_HOME'] ?? p.join(homeDir, '.gradle');
+
+  String get pubCacheDir =>
+      environment['PUB_CACHE'] ?? p.join(homeDir, '.pub-cache');
 }
 
 int? probeJavaMajor(String javaHome) {

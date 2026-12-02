@@ -1,3 +1,7 @@
+## Unreleased
+
+- `flenv check` adds a `packages` line: the packages locked in `pubspec.lock`, read from the pub cache, against the Dart and Flutter that `flutter-env.yaml` declares, naming the ones that do not fit.
+
 ## 0.4.1
 
 - `flenv check` warns when `flutter-env.yaml` declares a channel (`stable`, `beta`...), which moves with each Flutter release, and gives the version to pin.
