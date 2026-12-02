@@ -172,6 +172,26 @@ void main() {
     });
   });
 
+  group('widget templates', () {
+    test('warns below Dart language 2.17, with the command', () {
+      final ide = line(run(), 'ide');
+      expect(ide.status, Status.warn);
+      expect(ide.detail, contains('Dart language 2.1'));
+      expect(ide.fix, 'flenv templates');
+    });
+
+    test('says nothing from 2.17', () {
+      final pubspec = File(p.join(project, 'pubspec.yaml'));
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst(
+          '">=2.1.0 <3.0.0"',
+          '">=2.17.0 <3.0.0"',
+        ),
+      );
+      expect(run().lines.map((l) => l.layer), isNot(contains('ide')));
+    });
+  });
+
   test('says when it skips a layer it cannot read', () {
     final settings = File(p.join(project, 'android', 'settings.gradle'));
     File(

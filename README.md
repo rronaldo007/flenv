@@ -181,6 +181,8 @@ ok    java     11 -> /usr/lib/jvm/java-11-openjdk-amd64
 ok    gradle   runs on Java 11 from android/gradle.properties (.flenv/java)
 ok    window   Java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer
 ok    packages 19 packages checked: all fit Dart 2.19.6 and Flutter 3.7.12; not checked: 3 sdk
+warn  ide      Dart language 2.1: the Flutter plugin templates stless, stful and stanim write super.key, which needs 2.17
+               fix: flenv templates
 ```
 
 One line per layer, read-only: it never writes anything. Each failure comes with the command
@@ -245,6 +247,27 @@ Android SDK command-line tools: `ANDROID_HOME`, else `~/Android/Sdk` on Linux an
 `~/Library/Android/sdk` on macOS.
 AVDs are looked up where avdmanager puts them: `ANDROID_AVD_HOME`, then
 `ANDROID_USER_HOME/avd`, then `~/.android/avd`.
+
+## Widget templates for older Dart
+
+Android Studio's Flutter plugin expands `stless`, `stful` and `stanim` into code with
+`const MyWidget({super.key});`. Super parameters need Dart language 2.17, and a project's
+language is the lower bound of `environment.sdk` in `pubspec.yaml`: on an older project (for
+example `sdk: ">=2.1.0 <3.0.0"`) the new widget does not compile, and `flenv check` says so
+on an `ide` line.
+
+`flenv templates` prints the same three templates, rewritten for the project:
+
+| Language (sdk lower bound) | Constructor                                 |
+|----------------------------|---------------------------------------------|
+| before 2.12                | `const Demo({Key key}) : super(key: key);`  |
+| 2.12 to 2.16               | `const Demo({Key? key}) : super(key: key);` |
+| 2.17 and later             | `const Demo({super.key});` (the plugin's)   |
+
+It writes nothing. To use them, save the output as an XML file in the `templates` folder of
+Android Studio's configuration folder, with Android Studio closed. Live templates belong to
+Android Studio, not to the project, so they then show in every project next to the plugin's;
+their description names the Dart era. This last step has not been tried yet.
 
 ## What flenv creates
 
