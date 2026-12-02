@@ -139,6 +139,39 @@ void main() {
     });
   });
 
+  group('a channel declared in flutter-env.yaml', () {
+    test('is a warning, with the real version and the fix', () {
+      final stable = p.join(sandbox.path, 'fvm', 'stable');
+      File(p.join(stable, 'bin', 'cache', 'flutter.version.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('{"frameworkVersion": "3.50.0"}');
+      final yaml = File(p.join(project, 'flutter-env.yaml'));
+      yaml.writeAsStringSync(
+        yaml.readAsStringSync().replaceAll(
+          'flutter: 3.7.12',
+          'flutter: stable',
+        ),
+      );
+      expect(yaml.readAsStringSync(), contains('flutter: stable'));
+
+      final flutter = line(run(), 'flutter');
+
+      expect(flutter.status, Status.warn);
+      expect(flutter.detail, contains('"stable" (3.50.0 today)'));
+      expect(
+        flutter.fix,
+        'set flutter: 3.50.0 in flutter-env.yaml, '
+        'then fvm use 3.50.0',
+      );
+    });
+
+    test('a fixed version stays ok', () {
+      final flutter = line(run(), 'flutter');
+      expect(flutter.status, Status.ok);
+      expect(flutter.detail, '3.7.12 installed by fvm');
+    });
+  });
+
   test('says when it skips a layer it cannot read', () {
     final settings = File(p.join(project, 'android', 'settings.gradle'));
     File(

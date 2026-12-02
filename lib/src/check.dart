@@ -77,14 +77,17 @@ List<CheckLine> _flutter(
   String flutterSdk,
 ) {
   final lines = <CheckLine>[
-    Directory(flutterSdk).existsSync()
-        ? CheckLine('flutter', Status.ok, '${env.flutter} installed by fvm')
-        : CheckLine(
-            'flutter',
-            Status.fail,
-            '${env.flutter} is not installed by fvm',
-            fix: 'fvm install ${env.flutter}',
-          ),
+    if (!Directory(flutterSdk).existsSync())
+      CheckLine(
+        'flutter',
+        Status.fail,
+        '${env.flutter} is not installed by fvm',
+        fix: 'fvm install ${env.flutter}',
+      )
+    else if (flutterChannels.contains(env.flutter))
+      _channel(env, host)
+    else
+      CheckLine('flutter', Status.ok, '${env.flutter} installed by fvm'),
   ];
   switch (fvmFlutterVersion(root)) {
     case Known(:final value, :final origin) when value == env.flutter:
@@ -124,6 +127,27 @@ List<CheckLine> _flutter(
       );
   }
   return lines;
+}
+
+/// A channel moves with each Flutter release, so two machines, or the same
+/// one a month later, would not build with the same Flutter.
+CheckLine _channel(FlutterEnv env, Host host) {
+  final channel = env.flutter;
+  return switch (installedFlutterVersion(channel, host)) {
+    Known(value: final version) when isVersionName(version) => CheckLine(
+      'flutter',
+      Status.warn,
+      '$envFileName declares the channel "$channel" ($version today), '
+          'which moves',
+      fix: 'set flutter: $version in $envFileName, then fvm use $version',
+    ),
+    _ => CheckLine(
+      'flutter',
+      Status.warn,
+      '$envFileName declares the channel "$channel", which moves',
+      fix: 'set a fixed Flutter version in $envFileName',
+    ),
+  };
 }
 
 CheckLine _dart(String root, FlutterEnv env, Host host) {

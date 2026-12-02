@@ -1,6 +1,6 @@
 name: flenv
 description: Per-project toolchain environment for Flutter projects.
-version: 0.4.0
+version: 0.4.1
 publish_to: none
 
 environment:
