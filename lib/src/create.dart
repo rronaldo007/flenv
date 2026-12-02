@@ -111,7 +111,7 @@ CreateResult create({
   final search = searchJdk(env.java, host, jdkRoots);
   if (search.jdk == null) {
     throw MissingJdk(
-      missingJdkMessage(env.java, search, jdkRoots),
+      missingJdkMessage(env.java, search, jdkRoots, host),
       major: env.java,
     );
   }

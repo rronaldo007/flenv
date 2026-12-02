@@ -19,7 +19,9 @@ You need:
 - [fvm](https://fvm.app), which installs the Flutter versions;
 - a recent Flutter as your global SDK, 3.47 or newer (it brings Dart 3.13 or newer).
   `dart --version` should print 3.13 or more;
-- the JDK your projects need, for example `sudo apt install openjdk-11-jdk`.
+- the JDK your projects need, for example `sudo apt install openjdk-11-jdk` on Linux. On
+  macOS, a JDK package installed in `/Library/Java/JavaVirtualMachines`, or
+  `brew install openjdk@11`.
 
 Install flenv with that global `dart`:
 
@@ -178,6 +180,9 @@ ok    dart     2.19.6 satisfies >=2.1.0 <3.0.0
 ok    java     11 -> /usr/lib/jvm/java-11-openjdk-amd64
 ok    gradle   runs on Java 11 from android/gradle.properties (.flenv/java)
 ok    window   Java 11: Gradle 7.0.2 runs on Java 8 to 16, Android Gradle Plugin 7.0.1 needs Java 11 or newer
+ok    packages 19 packages checked: all fit Dart 2.19.6 and Flutter 3.7.12; not checked: 3 sdk
+warn  ide      Dart language 2.1: the Flutter plugin templates stless, stful and stanim write super.key, which needs 2.17
+               fix: flenv templates
 ```
 
 One line per layer, read-only: it never writes anything. Each failure comes with the command
@@ -194,6 +199,30 @@ fail  gradle   /home/you/.gradle/gradle.properties overrides the project: Gradle
   of guessing.
 - `fail`: the build would break. `flenv check` then exits with code 1, so a CI step can run it
   before building.
+
+The `packages` line reads `pubspec.lock` and your pub cache. It fails when the locked
+packages need another Dart or Flutter than the one `flutter-env.yaml` declares, and names
+them, direct dependencies first. Packages from git, a path or the Flutter SDK, and packages
+missing from the pub cache, are counted as not checked, never guessed. A channel such as
+`stable` is skipped: pin a version to check the packages.
+
+## In GitHub Actions
+
+flenv is also a GitHub Action: it installs the Flutter release and the JDK of
+`flutter-env.yaml`, runs `flenv create`, then `flenv check`, and fails the job before the
+build when something is wrong.
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- uses: rronaldo007/flenv@<commit SHA of the release tag> # v0.5.0
+  with:
+    project: .
+- run: flutter build apk --debug
+```
+
+Pin it to the commit SHA of a release tag, not to the tag itself. Linux runners and stable
+Flutter releases only. It has not run on GitHub yet. Details and limits:
+[doc/github-action.md](doc/github-action.md).
 
 ## Someone clones the project
 
@@ -214,6 +243,49 @@ they need to commit.
 
 Edit `flutter-env.yaml`, for example `java: 17`, then run `flenv create` again and activate
 again. flenv never rewrites an existing `flutter-env.yaml` by itself.
+
+## An emulator (optional)
+
+Declare the Android emulator the project runs on:
+
+```yaml
+flutter: 3.7.12
+java: 11
+emulator:
+  name: mi_card_api_29
+  image: "system-images;android-29;google_apis;x86_64"
+  device: pixel_3a   # optional, an avdmanager device id
+```
+
+`flenv check` warns, but does not fail, when the system image or the emulator (AVD) is
+missing, since you can build without one, and prints the exact `sdkmanager` and
+`avdmanager` commands. In a terminal, `flenv create` asks once before installing the image
+and creating the AVD; otherwise it only prints the commands. The tools come from the
+Android SDK command-line tools: `ANDROID_HOME`, else `~/Android/Sdk` on Linux and
+`~/Library/Android/sdk` on macOS.
+AVDs are looked up where avdmanager puts them: `ANDROID_AVD_HOME`, then
+`ANDROID_USER_HOME/avd`, then `~/.android/avd`.
+
+## Widget templates for older Dart
+
+Android Studio's Flutter plugin expands `stless`, `stful` and `stanim` into code with
+`const MyWidget({super.key});`. Super parameters need Dart language 2.17, and a project's
+language is the lower bound of `environment.sdk` in `pubspec.yaml`: on an older project (for
+example `sdk: ">=2.1.0 <3.0.0"`) the new widget does not compile, and `flenv check` says so
+on an `ide` line.
+
+`flenv templates` prints the same three templates, rewritten for the project:
+
+| Language (sdk lower bound) | Constructor                                 |
+|----------------------------|---------------------------------------------|
+| before 2.12                | `const Demo({Key key}) : super(key: key);`  |
+| 2.12 to 2.16               | `const Demo({Key? key}) : super(key: key);` |
+| 2.17 and later             | `const Demo({super.key});` (the plugin's)   |
+
+It writes nothing. To use them, save the output as an XML file in the `templates` folder of
+Android Studio's configuration folder, with Android Studio closed. Live templates belong to
+Android Studio, not to the project, so they then show in every project next to the plugin's;
+their description names the Dart era. This last step has not been tried yet.
 
 ## What flenv creates
 
@@ -270,34 +342,42 @@ yourself.
 |------------------------------------------------------|-----------------------------------------------|
 | `cannot tell the Flutter version`                    | `fvm use <version>`, or `flenv create --flutter 3.7.12` |
 | `cannot choose a Java version`                       | `flenv create --java 17`                      |
-| `no Java 11 JDK found`                               | `sudo apt install openjdk-11-jdk`             |
-| `only a Java 17 runtime is installed`                | `sudo apt install openjdk-17-jdk` (a runtime has no compiler) |
+| `no Java 11 JDK found`                               | Linux: `sudo apt install openjdk-11-jdk`; macOS: `brew install openjdk@11` or a JDK package |
+| `only a Java 17 runtime is installed`                | Linux: `sudo apt install openjdk-17-jdk`; macOS: `brew install openjdk@17` (a runtime has no compiler) |
 | `Flutter 3.7.12 is not installed`                    | `fvm install 3.7.12`                          |
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
 
-flenv never downloads anything by itself and never guesses: when it is not sure, it asks or
-stops, and a JDK is installed only through the `apt` command it shows you, after your yes.
+flenv downloads nothing without your yes and never guesses: when it is not sure, it asks or
+stops. A JDK or an emulator image is installed only through the command it shows you, after
+your yes.
 How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
 
 ## Security
 
 flenv treats a freshly cloned project as untrusted: it refuses to write through symbolic
-links, refuses versions that do not look like versions, and runs `sudo apt` only by absolute
-path and only after your yes. Two rules for you: run `flenv create` before sourcing any
-`.flenv/bin/activate`, and read an unknown project before building it. Details, and how to
-report a vulnerability: [SECURITY.md](SECURITY.md).
+links, refuses versions that do not look like versions, and runs `sudo apt` and `brew` only
+by absolute path, never `sudo brew`, and only after your yes. Two rules for you: run
+`flenv create` before sourcing any `.flenv/bin/activate`, and read an unknown project
+before building it. Details, and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Limits
 
-- Linux only for now: JDKs are looked up in `/usr/lib/jvm`.
+- Linux: JDKs are looked up in `/usr/lib/jvm`.
+- macOS (Java and Android, not iOS): proven by unit tests only, not yet on a Mac. JDKs are
+  looked up in `/Library/Java/JavaVirtualMachines`, `~/Library/Java/JavaVirtualMachines`,
+  `/opt/homebrew/opt` and `/usr/local/opt`. Homebrew has `openjdk@11`, `@17`, `@21` and
+  `@25` (`@8` on Intel only), but may have to build them from source on older macOS
+  versions: a JDK package (Temurin, Zulu) installed in `/Library/Java/JavaVirtualMachines`
+  is the safer route.
 - bash and zsh for `activate`.
-- Groovy build scripts only (`*.gradle`), not Kotlin DSL (`*.gradle.kts`) yet.
+- A Gradle version catalog (`libs.versions.toml`) is not read yet: `flenv check` skips that
+  layer and says so.
 
 ## Roadmap
 
 - More Gradle and plugin versions, Kotlin, Android SDK components.
-- macOS, then iOS.
+- macOS tested on a real Mac, then iOS.
 
 ## Development
 

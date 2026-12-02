@@ -151,6 +151,54 @@ void main() {
     });
   });
 
+  group('a forged emulator is refused before it reaches the SDK tools', () {
+    const image = 'system-images;android-36;google_apis;x86_64';
+    String yaml({
+      String name = 'Pixel_9_API_36',
+      String image = image,
+      String? device,
+    }) =>
+        'flutter: 3.7.12\njava: 11\nemulator:\n'
+        '  name: "${name.replaceAll('\n', r'\n')}"\n'
+        '  image: "${image.replaceAll('\n', r'\n')}"\n'
+        '${device == null ? '' : '  device: "$device"\n'}';
+
+    for (final (field, forged) in [
+      ('name', '../../.ssh/x'),
+      ('name', '-p'),
+      ('name', r'x$(id)'),
+      ('name', 'x\ntouch /tmp/pwned'),
+      ('image', 'system-images;android-36;google_apis;../../x'),
+      ('image', '$image; rm -rf ~'),
+      ('image', '--sdk_root=/tmp'),
+      ('device', '-rf'),
+      ('device', 'pixel 9'),
+    ]) {
+      test('$field ${forged.replaceAll('\n', r'\n')}', () {
+        final text = switch (field) {
+          'name' => yaml(name: forged),
+          'image' => yaml(image: forged),
+          _ => yaml(device: forged),
+        };
+        expect(() => FlutterEnv.parse(text), throwsA(isA<EnvFileException>()));
+      });
+    }
+
+    test('an emulator that is not a map', () {
+      expect(
+        () => FlutterEnv.parse('flutter: 3.7.12\njava: 11\nemulator: x\n'),
+        throwsA(isA<EnvFileException>()),
+      );
+    });
+
+    test('an ordinary emulator still passes', () {
+      final env = FlutterEnv.parse(yaml(device: 'pixel_9'));
+      expect(env.emulator?.name, 'Pixel_9_API_36');
+      expect(env.emulator?.image, image);
+      expect(env.emulator?.device, 'pixel_9');
+    });
+  });
+
   group('a .flenv shipped inside a cloned repository', () {
     const git = '/usr/bin/git';
     final skip = File(git).existsSync() ? null : 'git is not installed';
@@ -199,7 +247,7 @@ void main() {
         sudo: sudo,
         apt: apt,
         aptCache: aptCache,
-      ).commandFor('openjdk-17-jdk');
+      ).commandForJdk(17);
 
       expect(command, [sudo, apt, 'install', 'openjdk-17-jdk']);
       expect(p.isAbsolute(command!.first), isTrue);
@@ -217,7 +265,7 @@ void main() {
     test('no installer is offered when a tool is missing', () {
       expect(
         AptInstaller(sudo: p.join(sandbox.path, 'nowhere', 'sudo'))
-            .commandFor('openjdk-17-jdk'),
+            .commandForJdk(17),
         isNull,
       );
     });

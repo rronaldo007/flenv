@@ -25,8 +25,8 @@ class TerminalConsole implements Console {
 }
 
 abstract class PackageInstaller {
-  /// The command that installs [package] here, or null when it cannot.
-  List<String>? commandFor(String package);
+  /// The command that installs JDK [major] here, or null when it cannot.
+  List<String>? commandForJdk(int major);
 
   Future<int> run(List<String> command);
 }
@@ -45,7 +45,8 @@ class AptInstaller implements PackageInstaller {
   final String aptCache;
 
   @override
-  List<String>? commandFor(String package) {
+  List<String>? commandForJdk(int major) {
+    final package = jdkPackage(major);
     if (![sudo, apt, aptCache].every((tool) => File(tool).existsSync())) {
       return null;
     }
@@ -107,7 +108,7 @@ Future<CreateResult> createInteractively({
       chosenJava = major;
     } on MissingJdk catch (e) {
       if (!console.interactive) rethrow;
-      final command = installer.commandFor(jdkPackage(e.major));
+      final command = installer.commandForJdk(e.major);
       if (command == null) rethrow;
       final shown = command.join(' ');
       console.say('flenv: $e');
@@ -122,7 +123,7 @@ Future<CreateResult> createInteractively({
       if (search.jdk == null) {
         throw CreateException(
           '"$shown" finished, but '
-          '${missingJdkMessage(e.major, search, jdkRoots)}',
+          '${missingJdkMessage(e.major, search, jdkRoots, host)}',
         );
       }
     }

@@ -1,14 +1,18 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 
 import 'create.dart';
+import 'emulator.dart';
 import 'env_file.dart';
 import 'finding.dart';
 import 'host.dart';
+import 'ide_templates.dart';
 import 'java_resolution.dart';
 import 'java_resolver.dart';
-import 'link.dart';
+import 'packages.dart';
+import 'platform.dart';
 import 'project_versions.dart';
 import 'recommendations.dart' as advice;
 import 'tables.dart';
@@ -60,6 +64,9 @@ CheckReport check({required String projectRoot, required Host host}) {
     _java(root, env, host),
     _gradle(root, env, host),
     _window(root, env),
+    packagesLine(root, env, host),
+    ...emulatorLines(root, env, host),
+    ?_ide(root),
     for (final line in advice.recommendations(
       projectRoot: root,
       env: env,
@@ -204,7 +211,7 @@ CheckLine _java(String root, FlutterEnv env, Host host) {
       'java',
       Status.fail,
       '.flenv/java is a Java ${env.java} runtime without a compiler',
-      fix: 'sudo apt install ${jdkPackage(env.java)}',
+      fix: installHint(env.java, host),
     );
   }
   return CheckLine('java', Status.ok, '${env.java} -> $target');
@@ -289,4 +296,16 @@ CheckLine _window(String root, FlutterEnv env) {
     case (_, Unknown(:final reason)):
       return CheckLine('window', Status.skip, reason);
   }
+}
+
+CheckLine? _ide(String root) {
+  final language = dartLanguageVersion(root);
+  if (language == null || language >= Version(2, 17, 0)) return null;
+  return CheckLine(
+    'ide',
+    Status.warn,
+    'Dart language ${language.major}.${language.minor}: the Flutter plugin '
+        'templates stless, stful and stanim write super.key, which needs 2.17',
+    fix: 'flenv templates',
+  );
 }
