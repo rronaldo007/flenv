@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import 'create.dart';
+import 'emulator.dart';
 import 'env_file.dart';
 import 'finding.dart';
 import 'host.dart';
@@ -62,6 +63,7 @@ CheckReport check({required String projectRoot, required Host host}) {
     _gradle(root, env, host),
     _window(root, env),
     packagesLine(root, env, host),
+    ...emulatorLines(root, env, host),
     for (final line in advice.recommendations(
       projectRoot: root,
       env: env,

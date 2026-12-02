@@ -34,6 +34,11 @@ class Host {
 
   String get pubCacheDir =>
       environment['PUB_CACHE'] ?? p.join(homeDir, '.pub-cache');
+
+  String get androidSdkDir =>
+      environment['ANDROID_HOME'] ??
+      environment['ANDROID_SDK_ROOT'] ??
+      p.join(homeDir, 'Android', 'Sdk');
 }
 
 int? probeJavaMajor(String javaHome) {

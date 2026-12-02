@@ -4,6 +4,7 @@ import 'package:args/args.dart';
 import 'package:flenv/src/activate.dart';
 import 'package:flenv/src/check.dart';
 import 'package:flenv/src/create.dart';
+import 'package:flenv/src/emulator.dart';
 import 'package:flenv/src/env_file.dart';
 import 'package:flenv/src/host.dart';
 import 'package:flenv/src/link.dart';
@@ -16,6 +17,8 @@ const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--p
 create  Sets up the project's toolchain environment. Writes flutter-env.yaml when
         it is missing (from .fvmrc and the Gradle files), links .flenv/java, and
         writes .flenv/bin/activate: "source .flenv/bin/activate", then "deactivate".
+        When flutter-env.yaml declares an emulator that is missing, asks before
+        creating it.
 check   Read-only report, one line per layer, with the command that fixes each
         failure. Exits with 1 when something fails, so CI can use it.''';
 
@@ -66,10 +69,12 @@ Future<void> main(List<String> arguments) async {
 }
 
 Future<void> _create(String projectRoot, String? flutter, int? java) async {
+  final host = Host.real();
+  final console = TerminalConsole();
   final result = await createInteractively(
     projectRoot: projectRoot,
-    host: Host.real(),
-    console: TerminalConsole(),
+    host: host,
+    console: console,
     installer: AptInstaller(),
     flutter: flutter,
     java: java,
@@ -91,6 +96,7 @@ Future<void> _create(String projectRoot, String? flutter, int? java) async {
     final toCommit = result.changed.where((f) => !f.startsWith('.flenv/'));
     if (toCommit.isNotEmpty) stdout.writeln('commit: ${toCommit.join(', ')}');
   }
+  await setUpEmulator(env: result.env, host: host, console: console);
   stdout.writeln('activate: source $activatePath');
 }
 

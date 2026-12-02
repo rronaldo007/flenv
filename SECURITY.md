@@ -24,6 +24,10 @@ flenv is often run on projects you just cloned, so it treats the project's files
 - **Locked packages.** `flenv check` uses the names and versions of `pubspec.lock` only to
   find their `pubspec.yaml` in your pub cache. A name or a version of any other shape is
   counted as not checked, so a lock file cannot make flenv read outside the cache.
+- **Emulator values.** `name`, `image` and `device` under `emulator:` in `flutter-env.yaml`
+  must have the shape of an AVD name, a system image and a device id. sdkmanager and
+  avdmanager run by absolute path under your Android SDK, with an argument list (no shell),
+  and only after your yes.
 - **A committed `.flenv/`.** `flenv create` warns when `.flenv/` is tracked by git and always
   rewrites `.flenv/bin/activate` with its own content.
 

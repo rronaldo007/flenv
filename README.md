@@ -222,6 +222,27 @@ they need to commit.
 Edit `flutter-env.yaml`, for example `java: 17`, then run `flenv create` again and activate
 again. flenv never rewrites an existing `flutter-env.yaml` by itself.
 
+## An emulator (optional)
+
+Declare the Android emulator the project runs on:
+
+```yaml
+flutter: 3.7.12
+java: 11
+emulator:
+  name: mi_card_api_29
+  image: "system-images;android-29;google_apis;x86_64"
+  device: pixel_3a   # optional, an avdmanager device id
+```
+
+`flenv check` warns, but does not fail, when the system image or the emulator (AVD) is
+missing, since you can build without one, and prints the exact `sdkmanager` and
+`avdmanager` commands. In a terminal, `flenv create` asks once before installing the image
+and creating the AVD; otherwise it only prints the commands. The tools come from the
+Android SDK command-line tools: `ANDROID_HOME`, else `~/Android/Sdk`.
+AVDs are looked up where avdmanager puts them: `ANDROID_AVD_HOME`, then
+`ANDROID_USER_HOME/avd`, then `~/.android/avd`.
+
 ## What flenv creates
 
 ```
@@ -283,8 +304,9 @@ yourself.
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
 
-flenv never downloads anything by itself and never guesses: when it is not sure, it asks or
-stops, and a JDK is installed only through the `apt` command it shows you, after your yes.
+flenv downloads nothing without your yes and never guesses: when it is not sure, it asks or
+stops. A JDK or an emulator image is installed only through the command it shows you, after
+your yes.
 How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
 
 ## Security
