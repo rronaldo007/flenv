@@ -30,6 +30,9 @@ flenv is often run on projects you just cloned, so it treats the project's files
   must have the shape of an AVD name, a system image and a device id. sdkmanager and
   avdmanager run by absolute path under your Android SDK, with an argument list (no shell),
   and only after your yes.
+- **The GitHub Action.** Third-party actions are pinned to full commit SHAs, no expression
+  is expanded inside a script, nothing runs with sudo, and GitHub workflow commands are
+  paused while flenv prints the project's values.
 - **A committed `.flenv/`.** `flenv create` warns when `.flenv/` is tracked by git and always
   rewrites `.flenv/bin/activate` with its own content.
 

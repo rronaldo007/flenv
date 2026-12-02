@@ -4,6 +4,7 @@
 - Optional `emulator:` in `flutter-env.yaml` (AVD name, system image, device). `flenv check` warns when the system image or the AVD is missing and gives the commands; in a terminal, `flenv create` offers to create it and runs the SDK tools only after your yes.
 - macOS: JDKs are looked up in `/Library/Java/JavaVirtualMachines`, `~/Library/Java/JavaVirtualMachines` and Homebrew's `opt` folders, and `brew install openjdk@<major>` is offered, by absolute path and never with sudo. Proven by unit tests only, not yet on a Mac.
 - `flenv templates` prints Android Studio's `stless`, `stful` and `stanim` templates rewritten for the project's Dart language version, and `flenv check` warns (`ide`) below Dart 2.17, where the plugin's templates do not compile.
+- GitHub Action (`action.yml`): installs the Flutter release and the JDK of `flutter-env.yaml`, then runs `flenv create` and `flenv check`. Not run on GitHub yet. `flenv create --jdk-root <dir>` adds a folder to search for JDKs.
 
 ## 0.4.1
 

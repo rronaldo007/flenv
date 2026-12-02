@@ -1,0 +1,38 @@
+name: action-proof
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        java: [11, 16]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          JAVA_MAJOR: ${{ matrix.java }}
+        run: |
+          cd test/fixtures/mi_card
+          find . -type f | while read -r f; do
+            dest="$GITHUB_WORKSPACE/proof-app/${f%.fixture}"
+            mkdir -p "$(dirname "$dest")"
+            cp "$f" "$dest"
+          done
+          printf 'flutter: 3.7.12\njava: %s\n' "$JAVA_MAJOR" > "$GITHUB_WORKSPACE/proof-app/flutter-env.yaml"
+      - id: flenv
+        uses: ./
+        with:
+          project: proof-app
+      - env:
+          FLUTTER_OUT: ${{ steps.flenv.outputs.flutter-version }}
+          JAVA_OUT: ${{ steps.flenv.outputs.java-version }}
+          JAVA_MAJOR: ${{ matrix.java }}
+        run: |
+          test "$FLUTTER_OUT" = 3.7.12
+          test "$JAVA_OUT" = "$JAVA_MAJOR"
+          readlink proof-app/.flenv/java
+          command -v flenv
+          flenv check --project=proof-app
+          flutter --version

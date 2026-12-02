@@ -1,0 +1,121 @@
+name: flenv setup
+description: >-
+  Installs the Flutter release and the JDK a project declares in
+  flutter-env.yaml, then runs flenv create and flenv check.
+author: rronaldo007
+
+inputs:
+  project:
+    description: Folder of the Flutter project that holds flutter-env.yaml, relative to the workspace.
+    required: false
+    default: .
+
+outputs:
+  flutter-version:
+    description: The Flutter release declared in flutter-env.yaml.
+    value: ${{ steps.env.outputs.flutter }}
+  java-version:
+    description: The Java major declared in flutter-env.yaml.
+    value: ${{ steps.env.outputs.java }}
+
+runs:
+  using: composite
+  steps:
+    - id: guard
+      shell: bash
+      run: |
+        if [ "${RUNNER_OS:-}" != "Linux" ]; then
+          echo "flenv supports Linux runners only, this one is ${RUNNER_OS:-unknown}" >&2
+          exit 1
+        fi
+
+    - id: setup-dart
+      uses: dart-lang/setup-dart@2286a0c042b44434fe26d292bbce8d34f7ec662b # v1.8.2
+      with:
+        sdk: 3.14.0
+
+    - id: build
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        dart pub get --enforce-lockfile
+        mkdir -p "$RUNNER_TEMP/flenv"
+        dart compile exe bin/flenv.dart -o "$RUNNER_TEMP/flenv/flenv"
+        echo "$RUNNER_TEMP/flenv" >> "$GITHUB_PATH"
+
+    - id: env
+      shell: bash
+      env:
+        PROJECT_DIR: ${{ inputs.project }}
+      run: |
+        dart --packages="$GITHUB_ACTION_PATH/.dart_tool/package_config.json" \
+          "$GITHUB_ACTION_PATH/tool/action_env.dart" --project="$PROJECT_DIR"
+
+    - id: setup-java
+      if: ${{ steps.env.outputs.jdk == 'missing' }}
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: ${{ steps.env.outputs.java }}
+
+    - id: link-jdk
+      if: ${{ steps.env.outputs.jdk == 'missing' }}
+      shell: bash
+      env:
+        JDK: ${{ steps.setup-java.outputs.path }}
+        JAVA_MAJOR: ${{ steps.env.outputs.java }}
+      run: |
+        if ! [[ "$JAVA_MAJOR" =~ ^[0-9]{1,2}$ ]]; then
+          echo "flenv: unexpected Java major" >&2
+          exit 1
+        fi
+        if [ ! -f "$JDK/bin/javac" ]; then
+          echo "flenv: setup-java gave no JDK with javac" >&2
+          exit 1
+        fi
+        mkdir -p "$RUNNER_TEMP/flenv/jdks"
+        ln -sfT "$JDK" "$RUNNER_TEMP/flenv/jdks/java-$JAVA_MAJOR"
+
+    - id: flutter
+      uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+      with:
+        flutter-version: ${{ steps.env.outputs.flutter }}
+        channel: stable
+
+    - id: link-flutter
+      shell: bash
+      env:
+        FLUTTER_SDK: ${{ steps.flutter.outputs.CACHE-PATH }}
+        FLUTTER_VERSION: ${{ steps.env.outputs.flutter }}
+      run: |
+        if ! [[ "$FLUTTER_VERSION" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]]; then
+          echo "flenv: unexpected Flutter version" >&2
+          exit 1
+        fi
+        if [ ! -f "$FLUTTER_SDK/bin/flutter" ]; then
+          echo "flenv: flutter-action gave no Flutter SDK" >&2
+          exit 1
+        fi
+        target="$HOME/fvm/versions/$FLUTTER_VERSION"
+        if [ -d "$target" ] && [ ! -L "$target" ]; then
+          echo "flenv: keeping Flutter $FLUTTER_VERSION already installed by fvm"
+          exit 0
+        fi
+        mkdir -p "$HOME/fvm/versions"
+        ln -sfT "$FLUTTER_SDK" "$target"
+
+    - id: flenv
+      shell: bash
+      env:
+        PROJECT_DIR: ${{ inputs.project }}
+      run: |
+        token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        echo "::stop-commands::$token"
+        status=0
+        "$RUNNER_TEMP/flenv/flenv" create --jdk-root="$RUNNER_TEMP/flenv/jdks" \
+          --project="$PROJECT_DIR" || status=$?
+        if [ "$status" -eq 0 ]; then
+          "$RUNNER_TEMP/flenv/flenv" check --project="$PROJECT_DIR" || status=$?
+        fi
+        echo "::$token::"
+        exit "$status"

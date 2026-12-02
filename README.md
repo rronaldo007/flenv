@@ -206,6 +206,24 @@ them, direct dependencies first. Packages from git, a path or the Flutter SDK, a
 missing from the pub cache, are counted as not checked, never guessed. A channel such as
 `stable` is skipped: pin a version to check the packages.
 
+## In GitHub Actions
+
+flenv is also a GitHub Action: it installs the Flutter release and the JDK of
+`flutter-env.yaml`, runs `flenv create`, then `flenv check`, and fails the job before the
+build when something is wrong.
+
+```yaml
+- uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+- uses: rronaldo007/flenv@<commit SHA of the release tag> # v0.5.0
+  with:
+    project: .
+- run: flutter build apk --debug
+```
+
+Pin it to the commit SHA of a release tag, not to the tag itself. Linux runners and stable
+Flutter releases only. It has not run on GitHub yet. Details and limits:
+[doc/github-action.md](doc/github-action.md).
+
 ## Someone clones the project
 
 `flutter-env.yaml` is already committed, so they only rebuild the local part:

@@ -13,7 +13,8 @@ import 'package:flenv/src/platform.dart';
 import 'package:flenv/src/safe_write.dart';
 import 'package:flenv/src/session.dart';
 
-const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--project <dir>]
+const usage = '''usage: flenv create [--flutter <version>] [--java <major>] [--jdk-root <dir>]...
+                    [--project <dir>]
        flenv check [--project <dir>]
        flenv templates [--project <dir>]
 
@@ -22,6 +23,7 @@ create     Sets up the project's toolchain environment. Writes flutter-env.yaml
            .flenv/java, and writes .flenv/bin/activate: "source
            .flenv/bin/activate", then "deactivate". When flutter-env.yaml
            declares an emulator that is missing, asks before creating it.
+           --jdk-root adds a folder to search for JDKs before the system ones.
 check      Read-only report, one line per layer, with the command that fixes
            each failure. Exits with 1 when something fails, so CI can use it.
 templates  Prints Android Studio live templates (stless, stful, stanim) that
@@ -32,6 +34,7 @@ Future<void> main(List<String> arguments) async {
     ..addOption('project', abbr: 'p', defaultsTo: '.')
     ..addOption('flutter')
     ..addOption('java')
+    ..addMultiOption('jdk-root', splitCommas: false)
     ..addFlag('help', abbr: 'h', negatable: false);
   final ArgResults options;
   try {
@@ -65,7 +68,10 @@ Future<void> main(List<String> arguments) async {
     return;
   }
   try {
-    await _create(projectRoot, options.option('flutter'), java);
+    await _create(projectRoot, options.option('flutter'), java, [
+      for (final root in options.multiOption('jdk-root'))
+        Directory(root).absolute.path,
+    ]);
   } on CreateException catch (e) {
     _fail('error: $e', 1);
   } on EnvFileException catch (e) {
@@ -77,7 +83,12 @@ Future<void> main(List<String> arguments) async {
   }
 }
 
-Future<void> _create(String projectRoot, String? flutter, int? java) async {
+Future<void> _create(
+  String projectRoot,
+  String? flutter,
+  int? java,
+  List<String> jdkRoots,
+) async {
   final host = Host.real();
   final console = TerminalConsole();
   final result = await createInteractively(
@@ -87,7 +98,7 @@ Future<void> _create(String projectRoot, String? flutter, int? java) async {
     installer: installerFor(host),
     flutter: flutter,
     java: java,
-    jdkRoots: jdkRootsFor(host),
+    jdkRoots: [...jdkRoots, ...jdkRootsFor(host)],
   );
   for (final reason in result.written ?? const <String>[]) {
     stdout.writeln(reason);
