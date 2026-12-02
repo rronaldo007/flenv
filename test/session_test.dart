@@ -37,8 +37,8 @@ class FakeInstaller implements PackageInstaller {
   final runs = <List<String>>[];
 
   @override
-  List<String>? commandFor(String package) =>
-      available ? ['sudo', 'apt', 'install', package] : null;
+  List<String>? commandForJdk(int major) =>
+      available ? ['sudo', 'apt', 'install', 'openjdk-$major-jdk'] : null;
 
   @override
   Future<int> run(List<String> command) async {

@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import 'env_file.dart';
 import 'host.dart';
+import 'platform.dart';
 import 'safe_write.dart';
 
 const javaHomeKey = 'org.gradle.java.home';
@@ -52,7 +53,7 @@ LinkResult link({
   final search = searchJdk(env.java, host, jdkRoots);
   final jdk = search.jdk;
   if (jdk == null) {
-    throw LinkException(missingJdkMessage(env.java, search, jdkRoots));
+    throw LinkException(missingJdkMessage(env.java, search, jdkRoots, host));
   }
 
   final changed = <String>[];
@@ -77,8 +78,13 @@ class JdkSearch {
 
 String jdkPackage(int major) => 'openjdk-$major-jdk';
 
-String missingJdkMessage(int major, JdkSearch search, List<String> roots) {
-  final install = 'sudo apt install ${jdkPackage(major)}';
+String missingJdkMessage(
+  int major,
+  JdkSearch search,
+  List<String> roots,
+  Host host,
+) {
+  final install = installHint(major, host);
   if (search.runtimeOnly != null) {
     return 'only a Java $major runtime is installed (${search.runtimeOnly}), '
         'without a compiler; install the JDK: $install';
@@ -93,8 +99,14 @@ JdkSearch searchJdk(int major, Host host, List<String> roots) {
     if (!dir.existsSync()) continue;
     final entries = dir.listSync(followLinks: false)
       ..sort((a, b) => a.path.compareTo(b.path));
-    candidates.addAll(entries.whereType<Directory>().map((e) => e.path));
-    candidates.addAll(entries.whereType<Link>().map((e) => e.path));
+    for (final entry in [
+      ...entries.whereType<Directory>(),
+      ...entries.whereType<Link>(),
+    ]) {
+      candidates.addAll(
+        jdkHomeCandidates(entry.path).where((h) => Directory(h).existsSync()),
+      );
+    }
   }
   String? runtimeOnly;
   for (final home in candidates) {

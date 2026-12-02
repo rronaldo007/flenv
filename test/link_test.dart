@@ -83,11 +83,11 @@ void main() {
     expect(none.jdk, isNull);
     expect(none.runtimeOnly, p.join(jdkRoot, 'java-17-misnamed'));
     expect(
-      missingJdkMessage(21, none, [jdkRoot]),
+      missingJdkMessage(21, none, [jdkRoot], host),
       contains('runtime is installed'),
     );
     expect(
-      missingJdkMessage(21, none, [jdkRoot]),
+      missingJdkMessage(21, none, [jdkRoot], host),
       contains('sudo apt install openjdk-21-jdk'),
     );
   });

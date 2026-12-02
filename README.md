@@ -19,7 +19,9 @@ You need:
 - [fvm](https://fvm.app), which installs the Flutter versions;
 - a recent Flutter as your global SDK, 3.47 or newer (it brings Dart 3.13 or newer).
   `dart --version` should print 3.13 or more;
-- the JDK your projects need, for example `sudo apt install openjdk-11-jdk`.
+- the JDK your projects need, for example `sudo apt install openjdk-11-jdk` on Linux. On
+  macOS, a JDK package installed in `/Library/Java/JavaVirtualMachines`, or
+  `brew install openjdk@11`.
 
 Install flenv with that global `dart`:
 
@@ -239,7 +241,8 @@ emulator:
 missing, since you can build without one, and prints the exact `sdkmanager` and
 `avdmanager` commands. In a terminal, `flenv create` asks once before installing the image
 and creating the AVD; otherwise it only prints the commands. The tools come from the
-Android SDK command-line tools: `ANDROID_HOME`, else `~/Android/Sdk`.
+Android SDK command-line tools: `ANDROID_HOME`, else `~/Android/Sdk` on Linux and
+`~/Library/Android/sdk` on macOS.
 AVDs are looked up where avdmanager puts them: `ANDROID_AVD_HOME`, then
 `ANDROID_USER_HOME/avd`, then `~/.android/avd`.
 
@@ -298,8 +301,8 @@ yourself.
 |------------------------------------------------------|-----------------------------------------------|
 | `cannot tell the Flutter version`                    | `fvm use <version>`, or `flenv create --flutter 3.7.12` |
 | `cannot choose a Java version`                       | `flenv create --java 17`                      |
-| `no Java 11 JDK found`                               | `sudo apt install openjdk-11-jdk`             |
-| `only a Java 17 runtime is installed`                | `sudo apt install openjdk-17-jdk` (a runtime has no compiler) |
+| `no Java 11 JDK found`                               | Linux: `sudo apt install openjdk-11-jdk`; macOS: `brew install openjdk@11` or a JDK package |
+| `only a Java 17 runtime is installed`                | Linux: `sudo apt install openjdk-17-jdk`; macOS: `brew install openjdk@17` (a runtime has no compiler) |
 | `Flutter 3.7.12 is not installed`                    | `fvm install 3.7.12`                          |
 | `... gradle.properties sets org.gradle.java.home`    | remove that line from `~/.gradle/gradle.properties`, it overrides every project |
 | `a Python virtual environment is active`             | run `deactivate`, then activate flenv         |
@@ -312,21 +315,27 @@ How it decides, and what was tested: [doc/how-it-works.md](doc/how-it-works.md).
 ## Security
 
 flenv treats a freshly cloned project as untrusted: it refuses to write through symbolic
-links, refuses versions that do not look like versions, and runs `sudo apt` only by absolute
-path and only after your yes. Two rules for you: run `flenv create` before sourcing any
-`.flenv/bin/activate`, and read an unknown project before building it. Details, and how to
-report a vulnerability: [SECURITY.md](SECURITY.md).
+links, refuses versions that do not look like versions, and runs `sudo apt` and `brew` only
+by absolute path, never `sudo brew`, and only after your yes. Two rules for you: run
+`flenv create` before sourcing any `.flenv/bin/activate`, and read an unknown project
+before building it. Details, and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Limits
 
-- Linux only for now: JDKs are looked up in `/usr/lib/jvm`.
+- Linux: JDKs are looked up in `/usr/lib/jvm`.
+- macOS (Java and Android, not iOS): proven by unit tests only, not yet on a Mac. JDKs are
+  looked up in `/Library/Java/JavaVirtualMachines`, `~/Library/Java/JavaVirtualMachines`,
+  `/opt/homebrew/opt` and `/usr/local/opt`. Homebrew has `openjdk@11`, `@17`, `@21` and
+  `@25` (`@8` on Intel only), but may have to build them from source on older macOS
+  versions: a JDK package (Temurin, Zulu) installed in `/Library/Java/JavaVirtualMachines`
+  is the safer route.
 - bash and zsh for `activate`.
 - Groovy build scripts only (`*.gradle`), not Kotlin DSL (`*.gradle.kts`) yet.
 
 ## Roadmap
 
 - More Gradle and plugin versions, Kotlin, Android SDK components.
-- macOS, then iOS.
+- macOS tested on a real Mac, then iOS.
 
 ## Development
 

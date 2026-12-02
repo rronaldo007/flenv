@@ -18,9 +18,11 @@ flenv is often run on projects you just cloned, so it treats the project's files
   like a version or a channel name (`3.7.12`, `3.10.0-1.0.pre`, `stable`), and `java` must be a
   major version between 8 and 99. Anything else is refused before it can reach the `activate`
   script or a command flenv prints.
-- **Installing a JDK.** flenv only offers `openjdk-<major>-jdk`, shows the exact command first,
-  defaults to no, and runs `/usr/bin/sudo /usr/bin/apt` by absolute path. A tampered `PATH`
-  cannot put a fake `sudo` in front of it.
+- **Installing a JDK.** flenv only offers `openjdk-<major>-jdk` (`openjdk@<major>` on macOS),
+  shows the exact command first, defaults to no, and runs `/usr/bin/sudo /usr/bin/apt` by
+  absolute path. On macOS it runs Homebrew by absolute path (`/opt/homebrew/bin/brew`, then
+  `/usr/local/bin/brew`), never with sudo. A tampered `PATH` cannot put a fake `sudo` or
+  `brew` in front of it.
 - **Locked packages.** `flenv check` uses the names and versions of `pubspec.lock` only to
   find their `pubspec.yaml` in your pub cache. A name or a version of any other shape is
   counted as not checked, so a lock file cannot make flenv read outside the cache.

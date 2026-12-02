@@ -247,7 +247,7 @@ void main() {
         sudo: sudo,
         apt: apt,
         aptCache: aptCache,
-      ).commandFor('openjdk-17-jdk');
+      ).commandForJdk(17);
 
       expect(command, [sudo, apt, 'install', 'openjdk-17-jdk']);
       expect(p.isAbsolute(command!.first), isTrue);
@@ -265,7 +265,7 @@ void main() {
     test('no installer is offered when a tool is missing', () {
       expect(
         AptInstaller(sudo: p.join(sandbox.path, 'nowhere', 'sudo'))
-            .commandFor('openjdk-17-jdk'),
+            .commandForJdk(17),
         isNull,
       );
     });

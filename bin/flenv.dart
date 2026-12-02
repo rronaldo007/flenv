@@ -8,6 +8,7 @@ import 'package:flenv/src/emulator.dart';
 import 'package:flenv/src/env_file.dart';
 import 'package:flenv/src/host.dart';
 import 'package:flenv/src/link.dart';
+import 'package:flenv/src/platform.dart';
 import 'package:flenv/src/safe_write.dart';
 import 'package:flenv/src/session.dart';
 
@@ -75,9 +76,10 @@ Future<void> _create(String projectRoot, String? flutter, int? java) async {
     projectRoot: projectRoot,
     host: host,
     console: console,
-    installer: AptInstaller(),
+    installer: installerFor(host),
     flutter: flutter,
     java: java,
+    jdkRoots: jdkRootsFor(host),
   );
   for (final reason in result.written ?? const <String>[]) {
     stdout.writeln(reason);

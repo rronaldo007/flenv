@@ -9,8 +9,8 @@ import 'finding.dart';
 import 'host.dart';
 import 'java_resolution.dart';
 import 'java_resolver.dart';
-import 'link.dart';
 import 'packages.dart';
+import 'platform.dart';
 import 'project_versions.dart';
 import 'recommendations.dart' as advice;
 import 'tables.dart';
@@ -208,7 +208,7 @@ CheckLine _java(String root, FlutterEnv env, Host host) {
       'java',
       Status.fail,
       '.flenv/java is a Java ${env.java} runtime without a compiler',
-      fix: 'sudo apt install ${jdkPackage(env.java)}',
+      fix: installHint(env.java, host),
     );
   }
   return CheckLine('java', Status.ok, '${env.java} -> $target');
