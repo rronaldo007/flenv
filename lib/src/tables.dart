@@ -76,9 +76,12 @@ JavaLimit? _limitFor(List<JavaLimit> table, Version version) {
   return null;
 }
 
-/// The lowest LTS Java that both the Gradle wrapper and the Android Gradle
-/// Plugin accept (rule chosen on 2026-12-01).
-Finding<int> javaForProject({required Version gradle, required Version agp}) {
+/// The range of Java that both the Gradle wrapper and the Android Gradle
+/// Plugin accept, e.g. (11, 16) for Gradle 7.0.2 and AGP 7.0.1.
+Finding<(int, int)> javaWindow({
+  required Version gradle,
+  required Version agp,
+}) {
   final max = _limitFor(gradleMaxJava, gradle);
   final gradleMin = _limitFor(gradleMinJava, gradle);
   if (max == null || gradleMin == null) {
@@ -89,18 +92,27 @@ Finding<int> javaForProject({required Version gradle, required Version agp}) {
     return Unknown('Android Gradle Plugin $agp is not in flenv\'s table yet');
   }
   final min = agpMin.java > gradleMin.java ? agpMin.java : gradleMin.java;
-  final allowed = javaLts.where((v) => v >= min && v <= max.java);
-  if (allowed.isEmpty) {
-    return Unknown(
-      'no LTS Java between $min (Android Gradle Plugin $agp) '
-      'and ${max.java} (Gradle $gradle)',
-    );
-  }
   return Known(
-    allowed.first,
+    (min, max.java),
     origin:
         'Gradle $gradle runs on Java ${gradleMin.java} to ${max.java}, '
-        'Android Gradle Plugin $agp needs Java ${agpMin.java} or newer; '
-        'lowest LTS that fits',
+        'Android Gradle Plugin $agp needs Java ${agpMin.java} or newer',
   );
+}
+
+/// The lowest LTS Java inside [javaWindow] (rule chosen on 2026-12-01).
+Finding<int> javaForProject({required Version gradle, required Version agp}) {
+  switch (javaWindow(gradle: gradle, agp: agp)) {
+    case Unknown(:final reason):
+      return Unknown(reason);
+    case Known(value: (final min, final max), :final origin):
+      final allowed = javaLts.where((v) => v >= min && v <= max);
+      if (allowed.isEmpty) {
+        return Unknown(
+          'no LTS Java between $min (Android Gradle Plugin $agp) '
+          'and $max (Gradle $gradle)',
+        );
+      }
+      return Known(allowed.first, origin: '$origin; lowest LTS that fits');
+  }
 }
